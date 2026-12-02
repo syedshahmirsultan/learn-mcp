@@ -1,0 +1,10 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // One Worker per step, so earlier steps stay live while they are graded.
+  "name": "learn-mcp-step-01",
+  "main": "src/index.ts",
+  // The day this step was created. Dates from 2026-08-04 turn on Node.js
+  // compatibility by default, so no nodejs_compat flag is needed.
+  "compatibility_date": "2026-12-02",
+  "observability": { "enabled": true }
+}
