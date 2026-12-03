@@ -1,5 +1,9 @@
 # Step 03 notes
 
+**Live MCP URL:** https://learn-mcp-step-03.shahmirsultan-learn-mcp.workers.dev/mcp
+
+The step 2 notes server, extended with the other two MCP primitives. Each note is now also a resource at `note://{id}` that the user or app can attach to a chat, and creating or deleting a note sends a `resources/list_changed` notification to clients listening on a `subscriptions/listen` stream. It also offers one prompt, `summarize_notes`, with an optional hashtag `tag`, which tells the model to summarize the notes using the tools and resources. It has its own KV namespace (`learn-mcp-step-03-notes`), so steps 1 and 2 keep running unchanged.
+
 ## The summarize_notes prompt
 
 `summarize_notes` (in `src/prompts/summarize-notes.ts`) takes one optional argument, `tag`. Notes have no tag field, so a tag is a hashtag written in the note's title or body, such as `#pricing`. You can type it with or without the `#`.
