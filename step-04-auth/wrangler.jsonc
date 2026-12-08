@@ -1,0 +1,56 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	// One Worker per step, so earlier steps stay live while they are graded.
+	"name": "learn-mcp-step-04",
+	"main": "src/index.ts",
+	// This step was created on 2026-12-07, but the pinned Wrangler 4.170.0 runtime
+	// only supports dates up to 2026-12-06, so we use the newest date it accepts.
+	// Dates from 2026-08-04 turn on Node.js compatibility by default, so no
+	// nodejs_compat flag is needed.
+	"compatibility_date": "2026-12-06",
+	// Public settings (not secrets). BETTER_AUTH_URL is this Worker's public
+	// origin: Better Auth builds its issuer, discovery documents and the MCP
+	// resource (BETTER_AUTH_URL + "/mcp") from it. .dev.vars overrides it with
+	// http://localhost:8787 for `npm run dev`. BETTER_AUTH_SECRET is a secret:
+	// .dev.vars locally, `wrangler secret put BETTER_AUTH_SECRET` in production.
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-04.shahmirsultan-learn-mcp.workers.dev"
+	},
+	// Some packages import Zod as "zod/v4" and others as "zod". The bundler
+	// would include two copies, and the Worker stops at startup with
+	// "ZodLazy is not a constructor". This makes both names one copy.
+	"alias": {
+		"zod/v4": "zod"
+	},
+	// Serve only the one production URL. Preview URLs would run uploaded,
+	// untested versions against the same sign-in database and secret, on a
+	// host that doesn't match BETTER_AUTH_URL.
+	"workers_dev": true,
+	"preview_urls": false,
+	"observability": {
+		"enabled": true
+	},
+	// The notes store: the KV namespace learn-mcp-step-04-notes, bound as NOTES.
+	// `npm run dev` and `npm test` use a local simulated copy, so tests never
+	// write into the real namespace. Add "remote": true to use the real one in dev.
+	"kv_namespaces": [
+		{
+			"binding": "NOTES",
+			"id": "f95bad9fd1dc4a808343a6cee0ffda71"
+		}
+	],
+	// The sign-in database: the D1 database learn-mcp-step-04-auth, bound as AUTH_DB.
+	// Better Auth keeps users, sessions, companies (organizations), members and
+	// OAuth clients and tokens here. Notes stay in KV, never in this database.
+	// Like KV, `npm run dev` and `npm test` use a local copy. Migrations (made by
+	// `npm run auth:generate`) live in ./migrations and are applied with
+	// `wrangler d1 migrations apply learn-mcp-step-04-auth --local` (or --remote).
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-04-auth",
+			"database_id": "cf82ad5e-2c57-43f3-814e-8f6c45548c94",
+			"migrations_dir": "migrations"
+		}
+	]
+}
