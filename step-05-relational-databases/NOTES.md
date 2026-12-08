@@ -128,4 +128,6 @@ erDiagram
 
 ## Reflection
 
-_(Three lines in my own words: what I learned, what was hard and how I got past it, what I will learn next on my own.)_
+I learn SQL queries and different commands of SQL. I have learned about PostgreSQL, Neon, and how these three work together. I learn in depth about row-level security and how embeddings are stored in this PostgreSQL database. pgvector is something where embeddings are being stored, and stuff like that.
+
+Hard part: I was already familiar with these things, so nothing was that hard. I will build for the project using PostgreSQL and Neon, and will use these concepts in the future as well. 
