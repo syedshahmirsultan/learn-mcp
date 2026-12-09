@@ -1,0 +1,65 @@
+import type { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
+import type { Caller } from "../auth/caller";
+import { guard, toolError } from "./errors";
+
+const Member = z.object({
+  name: z.string().describe("The member's name."),
+  email: z.string().describe("The member's email address."),
+  role: z.enum(["admin", "member"]).describe("Their role in the company."),
+  joinedAt: z.string().describe("When they joined the company (ISO 8601, UTC)."),
+});
+
+const ListCompanyMembersOutput = z.object({
+  members: z.array(Member).describe("Everyone in the company, admins first, then by name."),
+});
+
+/**
+ * Admin-only: who is in the caller's company. Shows a role check at work.
+ *
+ * The company is the one this connection is for (from the verified token) and
+ * the role is the caller's current role (looked up in D1 on this request), so
+ * there is no input at all: the model can't ask about another company, and a
+ * user demoted a second ago is already refused.
+ */
+export function registerListCompanyMembers(server: McpServer, db: D1Database, caller: Caller): void {
+  server.registerTool(
+    "list_company_members",
+    {
+      title: "List company members",
+      description:
+        "List everyone in the user's company with their name, email, role (admin or member) and when they joined. Only company admins may use this; for anyone else it returns a 403 Forbidden error. Use it when an admin asks who is on their team.",
+      inputSchema: z.object({}),
+      outputSchema: ListCompanyMembersOutput,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    guard("list_company_members", async () => {
+      if (caller.role !== "admin") {
+        // A tool error, not a crash: the model reads it and can explain it.
+        return toolError(
+          "403 Forbidden: only company admins can list the company's members, and your role here is member. Ask an admin of your company if you need this list.",
+        );
+      }
+      const { results } = await db
+        .prepare(
+          `SELECT u.name AS name, u.email AS email, m.role AS role, m.createdAt AS joinedAt
+           FROM member m JOIN user u ON u.id = m.userId
+           WHERE m.organizationId = ?1
+           ORDER BY CASE m.role WHEN 'admin' THEN 0 ELSE 1 END, u.name`,
+        )
+        .bind(caller.orgId)
+        .all<{ name: string; email: string; role: string; joinedAt: string | number }>();
+      const members = results.map((r) => ({
+        name: r.name,
+        email: r.email,
+        role: r.role === "admin" ? ("admin" as const) : ("member" as const),
+        joinedAt: new Date(r.joinedAt).toISOString(),
+      }));
+      const text = members.map((m) => `${m.name} <${m.email}>: ${m.role}`).join("\n");
+      return {
+        content: [{ type: "text" as const, text: `${members.length} member(s):\n${text}` }],
+        structuredContent: { members },
+      };
+    }),
+  );
+}

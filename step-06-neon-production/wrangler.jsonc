@@ -1,0 +1,66 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	// One Worker per step, so earlier steps stay live while they are graded.
+	"name": "learn-mcp-step-06",
+	"main": "src/index.ts",
+	// This step was created on 2026-12-09 (UTC), but the newest runtime
+	// (Wrangler 4.172.1, workerd 2026-12-07) only supports dates up to
+	// 2026-12-07, so we use the newest date it accepts. Dates from 2026-08-04
+	// turn on Node.js compatibility by default, so no nodejs_compat flag is needed.
+	"compatibility_date": "2026-12-07",
+	// Public settings (not secrets). BETTER_AUTH_URL is this Worker's public
+	// origin: Better Auth builds its issuer, discovery documents and the MCP
+	// resource (BETTER_AUTH_URL + "/mcp") from it. .dev.vars overrides it with
+	// http://localhost:8787 for `npm run dev`. BETTER_AUTH_SECRET is a secret:
+	// .dev.vars locally, `wrangler secret put BETTER_AUTH_SECRET` in production.
+	// The business database (Neon) needs no secret here: the Worker reaches it
+	// only through the HYPERDRIVE binding below.
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-06.shahmirsultan-learn-mcp.workers.dev"
+	},
+	// Some packages import Zod as "zod/v4" and others as "zod". The bundler
+	// would include two copies, and the Worker stops at startup with
+	// "ZodLazy is not a constructor". This makes both names one copy.
+	"alias": {
+		"zod/v4": "zod"
+	},
+	// Serve only the one production URL. Preview URLs would run uploaded,
+	// untested versions against the same sign-in database and secret, on a
+	// host that doesn't match BETTER_AUTH_URL.
+	"workers_dev": true,
+	"preview_urls": false,
+	"observability": {
+		"enabled": true
+	},
+	// The sign-in database: the D1 database learn-mcp-step-06-auth, bound as AUTH_DB.
+	// Better Auth keeps users, sessions, companies (organizations), members and
+	// OAuth clients and tokens here. Sales data lives in Neon (HYPERDRIVE).
+	// `npm run dev` and `npm test` use a local copy. Migrations (made by
+	// `npm run auth:generate`) live in ./migrations and are applied with
+	// `wrangler d1 migrations apply learn-mcp-step-06-auth --local` (or --remote).
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-06-auth",
+			"database_id": "9a584e72-1676-432a-b613-a52063220d96",
+			"migrations_dir": "migrations"
+		}
+	],
+	// The business database: Hyperdrive config learn-mcp-step-06, in front of
+	// the step-06 Neon branch's DIRECT (non -pooler) endpoint, as the
+	// connector role stockroom_app (migration 0006). Hyperdrive holds the
+	// password and pools the connections; the Worker reads
+	// env.HYPERDRIVE.connectionString (src/db/client.ts).
+	// Query caching is OFF (`npm run hyperdrive:create` passes
+	// --caching-disabled): the cache can't see which company a transaction set,
+	// so it could hand one company another's rows (book lesson 19.9).
+	// Locally, `npm run dev` connects straight to step-06-dev instead, using
+	// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE from the
+	// git-ignored .env file. Never put a localConnectionString with a password here.
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			"id": "1ca3c31cad51473cb340298161158173"
+		}
+	]
+}
