@@ -1,0 +1,11 @@
+# Copy this file to .dev.vars for `npm run dev` and `npm test` (.dev.vars is git-ignored).
+# Generate a secret with:  node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+BETTER_AUTH_SECRET=replace-with-a-random-32-byte-secret
+# Local origin of `npm run dev`. Production uses the value in wrangler.jsonc.
+BETTER_AUTH_URL=http://localhost:8787
+# The business database (Neon) is NOT set here. The Worker reaches it through
+# the HYPERDRIVE binding, and 
+pm run dev gets the dev branch's connection
+# string from the .env file instead (see .env.example), because Wrangler reads
+# CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE from .env or the
+# shell, not from .dev.vars.

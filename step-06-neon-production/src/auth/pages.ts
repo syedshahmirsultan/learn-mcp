@@ -1,0 +1,182 @@
+/**
+ * The three HTML pages a person sees while connecting the server in Claude or
+ * ChatGPT. They are static: all data comes from Better Auth's JSON API under
+ * /api/auth, called from the small scripts below, and every value is shown
+ * with textContent (never innerHTML), so nothing a client sends can inject HTML.
+ *
+ *   1. LOGIN_PAGE    sign in, or create an account
+ *   2. COMPANY_PAGE  pick the company this connection is for
+ *   3. CONSENT_PAGE  allow or deny the app
+ *
+ * Better Auth sends the browser to each page with a signed copy of the OAuth
+ * request in the query string (ending in &sig=...). Each page passes that back
+ * as `oauth_query`, so Better Auth can resume the same authorization.
+ */
+
+export const LOGIN_PAGE = "/sign-in";
+export const COMPANY_PAGE = "/select-company";
+export const CONSENT_PAGE = "/consent";
+
+const STYLE = `
+  body{font-family:system-ui,sans-serif;max-width:26rem;margin:3rem auto;padding:0 1rem;color:#1d1d1f}
+  h1{font-size:1.4rem} label{display:block;margin:.8rem 0 .2rem}
+  input,select{width:100%;padding:.5rem;box-sizing:border-box;font:inherit}
+  button{margin-top:1rem;padding:.6rem 1rem;font:inherit;cursor:pointer}
+  .muted{color:#666;font-size:.9rem} .error{color:#b00020} .warn{background:#fff4e5;padding:.6rem}
+  code{background:#f2f2f2;padding:0 .2rem}`;
+
+/** Shared by every page: rebuild the signed OAuth query and call Better Auth. */
+const COMMON_SCRIPT = `
+  // Keep exactly the parameters Better Auth signed (listed in ba_param) plus sig.
+  function oauthQuery() {
+    const params = new URLSearchParams(location.search);
+    if (!params.has("sig")) return undefined;
+    const signed = new Set(params.getAll("ba_param"));
+    const out = new URLSearchParams();
+    for (const [k, v] of params) if (k === "sig" || k === "ba_param" || signed.has(k)) out.append(k, v);
+    return out.toString();
+  }
+  async function api(path, body) {
+    const res = await fetch("/api/auth" + path, {
+      method: body ? "POST" : "GET",
+      headers: body ? { "Content-Type": "application/json", Accept: "application/json" } : { Accept: "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+      credentials: "same-origin",
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || data.error_description || data.error || res.statusText);
+    return data;
+  }
+  // Better Auth answers a step of the flow with { redirect: true, url }.
+  function follow(data) {
+    if (data && data.url) location.assign(data.url);
+  }
+  function showError(e) {
+    document.getElementById("error").textContent = e instanceof Error ? e.message : String(e);
+  }`;
+
+function page(title: string, body: string, script: string): string {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title}</title><style>${STYLE}</style></head>
+<body>${body}<p id="error" class="error" role="alert"></p>
+<script>${COMMON_SCRIPT}
+${script}</script></body></html>`;
+}
+
+const LOGIN_HTML = page(
+  "Sign in",
+  `<h1>Sign in to Stockroom sales</h1>
+  <p class="muted">An app (such as Claude or ChatGPT) wants to connect to your company's sales data.</p>
+  <form id="form">
+    <div id="name-row" hidden><label for="name">Your name</label><input id="name" autocomplete="name"></div>
+    <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
+    <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" minlength="10" required>
+    <button id="submit" type="submit">Sign in</button>
+  </form>
+  <p class="muted"><a href="#" id="toggle">New here? Create an account</a></p>`,
+  `
+  let signingUp = false;
+  document.getElementById("toggle").addEventListener("click", (e) => {
+    e.preventDefault();
+    signingUp = !signingUp;
+    document.getElementById("name-row").hidden = !signingUp;
+    document.getElementById("name").required = signingUp;
+    document.getElementById("submit").textContent = signingUp ? "Create account" : "Sign in";
+    e.target.textContent = signingUp ? "Already have an account? Sign in" : "New here? Create an account";
+  });
+  document.getElementById("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = document.getElementById("email").value;
+    const password = document.getElementById("password").value;
+    try {
+      const data = signingUp
+        ? await api("/sign-up/email", { name: document.getElementById("name").value, email, password, oauth_query: oauthQuery() })
+        : await api("/sign-in/email", { email, password, oauth_query: oauthQuery() });
+      // After a successful sign-in, Better Auth continues the OAuth request
+      // and tells us where to go next (the company picker).
+      follow(data);
+    } catch (err) { showError(err); }
+  });`,
+);
+
+const COMPANY_HTML = page(
+  "Choose a company",
+  `<h1>Which company is this connection for?</h1>
+  <p class="muted">The app will only see this company's data. To use another company, connect again.</p>
+  <form id="form"><label for="company">Company</label><select id="company" required></select>
+  <button type="submit">Continue</button></form>`,
+  `
+  const select = document.getElementById("company");
+  api("/organization/list").then((companies) => {
+    for (const c of companies) {
+      const option = document.createElement("option");
+      option.value = c.id;
+      option.textContent = c.name;
+      select.append(option);
+    }
+    if (!companies.length) showError("You don't belong to any company yet.");
+  }).catch(showError);
+  document.getElementById("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      // The server checks membership here, and again before it issues a code.
+      await api("/organization/set-active", { organizationId: select.value });
+      follow(await api("/oauth2/continue", { postLogin: true, oauth_query: oauthQuery() }));
+    } catch (err) { showError(err); }
+  });`,
+);
+
+const CONSENT_HTML = page(
+  "Allow access?",
+  `<h1>Allow <span id="client">this app</span> to read your sales data?</h1>
+  <p>It will be able to read the sales data of <strong id="company">your company</strong>, as you. It can't change anything.</p>
+  <p class="muted">After you allow it, you'll be sent back to <code id="redirect-host">?</code>.</p>
+  <p id="loopback" class="warn" hidden>This app runs on your own computer (it uses a localhost address). Only allow it if you started this connection yourself.</p>
+  <p class="muted">Requested access: <span id="scopes"></span></p>
+  <button id="allow">Allow</button> <button id="deny">Deny</button>`,
+  `
+  const params = new URLSearchParams(location.search);
+  document.getElementById("scopes").textContent = (params.get("scope") || "").split(" ").join(", ") || "basic profile";
+  // The MCP spec asks consent screens to show where the user will be sent back to.
+  try {
+    const host = new URL(params.get("redirect_uri") || "").hostname;
+    document.getElementById("redirect-host").textContent = host;
+    if (host === "localhost" || host === "127.0.0.1" || host === "[::1]") document.getElementById("loopback").hidden = false;
+  } catch {}
+  api("/oauth2/public-client?client_id=" + encodeURIComponent(params.get("client_id") || ""))
+    .then((c) => { if (c.client_name) document.getElementById("client").textContent = c.client_name; })
+    .catch(() => {});
+  api("/organization/get-full-organization")
+    .then((o) => { if (o && o.name) document.getElementById("company").textContent = o.name; })
+    .catch(() => {});
+  async function answer(accept) {
+    try { follow(await api("/oauth2/consent", { accept, oauth_query: oauthQuery() })); }
+    catch (err) { showError(err); }
+  }
+  document.getElementById("allow").addEventListener("click", () => answer(true));
+  document.getElementById("deny").addEventListener("click", () => answer(false));`,
+);
+
+const PAGES: Record<string, string> = {
+  [LOGIN_PAGE]: LOGIN_HTML,
+  [COMPANY_PAGE]: COMPANY_HTML,
+  [CONSENT_PAGE]: CONSENT_HTML,
+};
+
+/** Serves one of the pages, or returns null if the path isn't one of them. */
+export function servePage(request: Request): Response | null {
+  const html = PAGES[new URL(request.url).pathname];
+  if (!html || request.method !== "GET") return null;
+  return new Response(html, {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      // Never cache, and never let another site frame these pages
+      // (a framed consent button could be clicked without the user knowing).
+      "Cache-Control": "no-store",
+      "X-Frame-Options": "DENY",
+      "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+      "Referrer-Policy": "no-referrer",
+    },
+  });
+}
