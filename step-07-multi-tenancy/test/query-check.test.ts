@@ -1,0 +1,131 @@
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+import type { Client } from "pg";
+import { forTenant } from "../src/db/tenant";
+import { COMPARISON_NAMES, COMPARISONS } from "../src/sales/compare";
+import { insertOrder, OrderInputError } from "../src/sales/create-order";
+import { hasFlatSales, hasOrders } from "../src/sales/has-data";
+import { listOrders } from "../src/sales/orders";
+import { answerQuestion, QUESTION_NAMES } from "../src/sales/questions";
+import { loadSchema } from "../src/sales/schema";
+import { salesSummary } from "../src/sales/summary";
+import { GROUPING_NAMES } from "../src/sales/totals";
+import { withOwnerDb } from "./owner-db";
+import { B_EMAIL, B_PRODUCT, MARKER, twoCompanies } from "./two-companies";
+
+/**
+ * THE QUERY CHECK: does every query filter by company ITSELF?
+ *
+ * The data matrix can't tell. Row-level security hides B's rows from the
+ * connector role whether or not a query says WHERE org_id = $1, so a query
+ * that forgot its filter still passes the matrix, and the only thing keeping
+ * B's rows out is the policy. One more mistake (a policy dropped in a later
+ * migration, a role that bypasses it) and it leaks.
+ *
+ * So here every query function the tools use runs twice for company A:
+ *   1. as the connector, through forTenant (row-level security on), and
+ *   2. as the OWNER role, which on Neon has BYPASSRLS, so the policies don't
+ *      apply and only the query's own org_id filter can keep B's rows out.
+ * The results must be identical. A query with no org_id filter returns B's
+ * rows too in run 2, and the test fails, naming the query.
+ *
+ * Planted bug it caught (see NOTES.md): totals SQL with no "o.org_id = $1".
+ */
+
+/** Runs fn as the owner (no row-level security) with company A set, then rolls back. */
+function asOwnerBypassingRls<T>(orgId: string, fn: (db: Client) => Promise<T>): Promise<T> {
+  return withOwnerDb(async (db) => {
+    await db.query("BEGIN");
+    try {
+      await db.query("SELECT set_config('app.tenant_id', $1, true)", [orgId]);
+      return await fn(db);
+    } finally {
+      await db.query("ROLLBACK");
+    }
+  });
+}
+
+/** Both ways, for company A; returns [connector result, owner result]. */
+async function bothWays<T>(fn: (db: Client, orgId: string) => Promise<T>): Promise<[T, T]> {
+  const { a } = await twoCompanies();
+  const viaRls = await forTenant({ orgId: a.orgId, placement: { tier: "shared" } }, (db) => fn(db, a.orgId), { readOnly: true });
+  const ownFilterOnly = await asOwnerBypassingRls(a.orgId, (db) => fn(db, a.orgId));
+  return [viaRls, ownFilterOnly];
+}
+
+describe("query check: every tool query filters by company on its own", () => {
+  it("precondition: the owner role really bypasses row-level security", async () => {
+    const { b } = await twoCompanies();
+    const { a } = await twoCompanies();
+    const seen = await asOwnerBypassingRls(a.orgId, async (db) =>
+      (await db.query<{ n: number }>("SELECT count(*)::int AS n FROM orders WHERE org_id = $1", [b.orgId])).rows[0].n,
+    );
+    // If this were 0, the comparisons below would prove nothing.
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it.each(QUESTION_NAMES)("answer_business_question %s", async (q) => {
+    const [rls, own] = await bothWays((db, org) => answerQuestion(db, org, q, null, 50));
+    expect(own).toEqual(rls);
+  });
+
+  it.each(GROUPING_NAMES)("get_sales_summary by %s", async (g) => {
+    const [rls, own] = await bothWays((db, org) => salesSummary(db, org, g, null, null, 50));
+    expect(own).toEqual(rls);
+  });
+
+  it.each([
+    ["no filters", {}],
+    ["customer", { customer: MARKER.toLowerCase() }],
+    ["product", { product: MARKER.toLowerCase() }],
+  ])("list_orders (%s)", async (_label, filters) => {
+    const [rls, own] = await bothWays((db, org) => listOrders(db, org, filters, 50));
+    expect(own).toEqual(rls);
+  });
+
+  it.each(COMPARISON_NAMES)("compare_designs %s", async (q) => {
+    const [rls, own] = await bothWays((db, org): Promise<unknown> => COMPARISONS[q].run(db, org));
+    expect(own).toEqual(rls);
+  });
+
+  it("describe_schema and the sales://schema resource (row counts)", async () => {
+    const [rls, own] = await bothWays((db, org) => loadSchema(db, org));
+    expect(own).toEqual(rls);
+  });
+
+  it("the 'has data' checks", async () => {
+    const [rls, own] = await bothWays(async (db, org) => [await hasOrders(db, org), await hasFlatSales(db, org)]);
+    expect(own).toEqual(rls);
+  });
+
+  it("create_order's lookups can't find B's customer or product, even without row-level security", async () => {
+    const { a } = await twoCompanies();
+    for (const order of [
+      { customerEmail: B_EMAIL, orderDate: "2025-06-01", items: [{ product: "Stapler Heavy Duty", quantity: 1 }] },
+      { customerEmail: "ayesha@khanstationers.pk", orderDate: "2025-06-01", items: [{ product: B_PRODUCT, quantity: 1 }] },
+    ]) {
+      await expect(asOwnerBypassingRls(a.orgId, (db) => insertOrder(db, a.orgId, order))).rejects.toBeInstanceOf(OrderInputError);
+    }
+  });
+});
+
+
+
+describe("query check: every tool reaches the database through forTenant", () => {
+  // Static, because a forgotten forTenant fails closed (no rows) rather than
+  // leaking, and a tool that returns nothing can look like "no data yet".
+  it("no tool, resource or query module opens its own connection", () => {
+    // The source files are read in Node by vitest.config.ts (the Workers
+    // runtime can't read the project's files) and passed in as a binding.
+    const files = Object.entries(env.TEST_SOURCES).filter(([path]) =>
+      /^src\/(tools|resources|sales|prompts)\//.test(path),
+    );
+    expect(files.length).toBeGreaterThan(10);
+    const offenders = files
+      // Type-only imports (import type { Client } from "pg") are fine: they
+      // vanish at build time and open nothing.
+      .filter(([, text]) => /from\s+["'](pg|[./]*db\/client)["']/.test(text.replace(/import type [^;]+;/g, "")))
+      .map(([path]) => path);
+    expect(offenders).toEqual([]);
+  });
+});

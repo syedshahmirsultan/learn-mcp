@@ -1,0 +1,49 @@
+{
+  "name": "learn-mcp-step-07",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "wrangler types && tsc",
+    "test": "vitest run",
+    "db:migrate": "node --env-file=.env.dev scripts/migrate.ts",
+    "db:migrate:step-07": "node --env-file=.env.step-07 scripts/migrate.ts",
+    "db:migrate:all": "node --env-file=.env.dev scripts/migrate-all.ts",
+    "db:migrate:all:step-07": "node --env-file=.env.step-07 scripts/migrate-all.ts",
+    "db:set-app-password": "node --env-file=.env.dev scripts/set-app-password.ts dev",
+    "db:set-app-password:step-07": "node --env-file=.env.step-07 scripts/set-app-password.ts step-07",
+    "hyperdrive:create": "node --env-file=.env.step-07 scripts/hyperdrive.ts create",
+    "hyperdrive:update": "node --env-file=.env.step-07 scripts/hyperdrive.ts update",
+    "db:set-tenant": "node --env-file=.env.dev scripts/set-tenant.ts",
+    "db:set-tenant:step-07": "node --env-file=.env.step-07 scripts/set-tenant.ts",
+    "db:anomalies": "node --env-file=.env.dev scripts/show-anomalies.ts",
+    "db:seed-my-company": "node --env-file=.env.dev scripts/seed-my-company.ts",
+    "db:seed-my-company:step-07": "node --env-file=.env.step-07 scripts/seed-my-company.ts",
+    "db:where-is": "node --env-file=.env.dev scripts/where-is.ts",
+    "db:where-is:step-07": "node --env-file=.env.step-07 scripts/where-is.ts",
+    "auth:generate": "auth generate --config better-auth.cli.ts --output migrations/0001_better_auth.sql --yes",
+    "auth:verify-email": "node scripts/verify-email.ts",
+    "auth:verify-email:remote": "node scripts/verify-email.ts --remote"
+  },
+  "dependencies": {
+    "@better-auth/cimd": "1.7.30",
+    "@better-auth/mcp": "1.7.30",
+    "@better-auth/oauth-provider": "1.7.30",
+    "@modelcontextprotocol/server": "2.4.0",
+    "agents": "0.34.1",
+    "better-auth": "1.7.30",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.11.1",
+    "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
+    "auth": "1.7.30",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2",
+    "wrangler": "4.172.1"
+  }
+}

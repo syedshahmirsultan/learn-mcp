@@ -1,0 +1,112 @@
+import type { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
+import type { TenantContext } from "../tenant";
+import { forTenant } from "../db/tenant";
+import { markdownTable } from "../sales/format";
+import { BadCursorError, listOrders } from "../sales/orders";
+import { guard, toolError } from "./errors";
+
+const Day = (what: string) =>
+  z.iso
+    .date({ error: `${what} must be a date written YYYY-MM-DD, such as 2025-03-01.` })
+    .describe(`Optional. ${what}, YYYY-MM-DD, inclusive.`);
+
+const SearchText = (what: string) =>
+  z
+    .string()
+    .trim()
+    .min(2, { error: `${what} must be at least 2 characters.` })
+    .max(80, { error: `${what} can be at most 80 characters.` });
+
+const Order = z.object({
+  order_no: z.string(),
+  order_date: z.string().describe("YYYY-MM-DD"),
+  customer: z.string(),
+  city: z.string(),
+  products: z.string().describe("The products on the order, comma-separated (cut short on very large orders)."),
+  lines: z.number().int(),
+  units: z.number().int(),
+  total: z.number().describe("The order's value: quantity times the price actually paid, summed over its lines."),
+});
+
+const ListOrdersOutput = z.object({
+  orders: z.array(Order),
+  nextCursor: z.string().nullable().describe("Pass as cursor to get the next page; null when there are no more orders."),
+  matching: z.object({
+    orders: z.number().int().describe("How many orders match the filters in all, across every page."),
+    revenue: z.number().describe("The revenue of all matching orders, across every page."),
+  }),
+});
+
+/**
+ * Read-only: one page of the caller's company's orders, newest first, with
+ * filters and a cursor for the next page (src/sales/orders.ts).
+ */
+export function registerListOrders(server: McpServer, ctx: TenantContext): void {
+  server.registerTool(
+    "list_orders",
+    {
+      title: "List orders",
+      description:
+        "List the user's company's individual sales orders, newest first, one page at a time: order number, date, customer, city, products and order total. " +
+        "Filter by date range (from, to), by customer (part of a name or email) and by product (part of a product name). " +
+        "Each call returns one page plus the number and revenue of ALL matching orders, so you can answer 'how many' or 'how much' without paging. " +
+        "Only fetch the next page (pass nextCursor back as cursor, with the same filters) when the user wants to see more orders. " +
+        "For totals by month, product or customer use get_sales_summary instead.",
+      inputSchema: z.object({
+        from: Day("First order date").optional(),
+        to: Day("Last order date").optional(),
+        customer: SearchText("customer")
+          .optional()
+          .describe("Optional. Only orders from customers whose name or email contains this text, any case, e.g. 'mariam' or 'khanstationers.pk'."),
+        product: SearchText("product")
+          .optional()
+          .describe("Optional. Only orders with at least one product whose name contains this text, any case, e.g. 'green tea'."),
+        limit: z
+          .number({ error: "limit must be a whole number from 1 to 50." })
+          .int({ error: "limit must be a whole number from 1 to 50." })
+          .min(1, { error: "limit must be at least 1." })
+          .max(50, { error: "limit can be at most 50." })
+          .default(20)
+          .describe("Orders per page, 1 to 50. Default 20."),
+        cursor: z
+          .string()
+          .max(200, { error: "cursor is too long: pass back the nextCursor from the previous call unchanged." })
+          .optional()
+          .describe("Optional. The nextCursor from the previous list_orders call, to get the next page. Leave it out for the first page."),
+      }),
+      outputSchema: ListOrdersOutput,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    guard("list_orders", async ({ from, to, customer, product, limit, cursor }) => {
+      if (from && to && from > to) {
+        return toolError(`from (${from}) is after to (${to}). Swap them, or leave one out.`);
+      }
+      const filters = { from, to, customer, product };
+      let page;
+      try {
+        page = await forTenant(ctx, (db) => listOrders(db, ctx.orgId, filters, limit, cursor), { readOnly: true });
+      } catch (err) {
+        if (err instanceof BadCursorError) {
+          return toolError(
+            `That cursor can't be used here (${err.message}). Pass back nextCursor exactly as list_orders returned it, with the same filters, or leave cursor out to start from the newest orders.`,
+          );
+        }
+        throw err;
+      }
+
+      const { orders, nextCursor, matching } = page;
+      const lines = [
+        matching.orders === 0
+          ? "No orders match these filters."
+          : `${matching.orders.toLocaleString("en-US")} matching orders, revenue ${matching.revenue.toLocaleString("en-US")}. Showing ${orders.length}${cursor ? " more" : ""}, newest first.`,
+      ];
+      if (orders.length) lines.push("", markdownTable(orders as unknown as Record<string, string | number>[]));
+      if (nextCursor) lines.push("", `More orders: call list_orders again with the same filters and cursor "${nextCursor}".`);
+      return {
+        content: [{ type: "text" as const, text: lines.join("\n") }],
+        structuredContent: { orders, nextCursor, matching },
+      };
+    }),
+  );
+}
