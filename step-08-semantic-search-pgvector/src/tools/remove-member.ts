@@ -1,0 +1,46 @@
+import type { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
+import { MemberError, removeMember } from "../company/members";
+import { requiresRole, type TenantContext } from "../tenant";
+import { guardWrite, toolError } from "./errors";
+
+/**
+ * Admin-only: remove someone from the caller's company. They lose access on
+ * their very next call, because every request re-reads membership.
+ */
+export function registerRemoveMember(server: McpServer, ctx: TenantContext): void {
+  server.registerTool(
+    "remove_member",
+    {
+      title: "Remove a member",
+      description:
+        "Remove a person, by email, from the user's company. They lose access to the company's data on their next request. Only company admins may do this; for anyone else it returns a 403 Forbidden error. " +
+        "You can't remove yourself. Only call this when the user has clearly asked to remove that exact person; confirm the email first.",
+      inputSchema: z.strictObject({
+        email: z
+          .email({ error: "email must be an email address." })
+          .max(254, { error: "email can be at most 254 characters." })
+          .describe("The email of the member to remove, as list_company_members shows it."),
+      }),
+      outputSchema: z.object({
+        email: z.string().describe("Who was removed."),
+        role: z.enum(["admin", "member"]).describe("The role they had."),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    guardWrite("remove_member", "list_company_members", async ({ email }) => {
+      const forbidden = requiresRole(ctx, "admin");
+      if (forbidden) return toolError(forbidden);
+      try {
+        const removed = await removeMember(ctx, email);
+        return {
+          content: [{ type: "text" as const, text: `Removed ${removed.email} (${removed.role}) from the company. They lose access on their next request.` }],
+          structuredContent: removed,
+        };
+      } catch (err) {
+        if (err instanceof MemberError) return toolError(err.message);
+        throw err;
+      }
+    }),
+  );
+}
