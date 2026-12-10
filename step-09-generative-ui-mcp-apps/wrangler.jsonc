@@ -1,0 +1,99 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	// One Worker per step, so earlier steps stay live while they are graded.
+	"name": "learn-mcp-step-08",
+	"main": "src/index.ts",
+	// This step was created on 2026-12-10 (UTC), but the newest runtime
+	// (Wrangler 4.172.1, workerd 2026-12-07) only supports dates up to
+	// 2026-12-07, so we use the newest date it accepts. Dates from 2026-08-04
+	// turn on Node.js compatibility by default, so no nodejs_compat flag is needed.
+	"compatibility_date": "2026-12-07",
+	// Public settings (not secrets). BETTER_AUTH_URL is this Worker's public
+	// origin: Better Auth builds its issuer, discovery documents and the MCP
+	// resource (BETTER_AUTH_URL + "/mcp") from it. .dev.vars overrides it with
+	// http://localhost:8787 for `npm run dev`. BETTER_AUTH_SECRET is a secret:
+	// .dev.vars locally, `wrangler secret put BETTER_AUTH_SECRET` in production.
+	// The business database (Neon) needs no secret here: the Worker reaches it
+	// only through the HYPERDRIVE binding below.
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-08.shahmirsultan-learn-mcp.workers.dev"
+	},
+	// Some packages import Zod as "zod/v4" and others as "zod". The bundler
+	// would include two copies, and the Worker stops at startup with
+	// "ZodLazy is not a constructor". This makes both names one copy.
+	"alias": {
+		"zod/v4": "zod"
+	},
+	// Serve only the one production URL. Preview URLs would run uploaded,
+	// untested versions against the same sign-in database and secret, on a
+	// host that doesn't match BETTER_AUTH_URL.
+	"workers_dev": true,
+	"preview_urls": false,
+	"observability": {
+		"enabled": true
+	},
+	// The sign-in database: the D1 database learn-mcp-step-08-auth, bound as AUTH_DB.
+	// Better Auth keeps users, sessions, companies (organizations), members and
+	// OAuth clients and tokens here. Sales data lives in Neon (HYPERDRIVE).
+	// `npm run dev` and `npm test` use a local copy. Migrations (made by
+	// `npm run auth:generate`) live in ./migrations and are applied with
+	// `wrangler d1 migrations apply learn-mcp-step-08-auth --local` (or --remote).
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-08-auth",
+			"database_id": "45d05821-5d45-4de9-89a3-f9526bf9cc7a",
+			"migrations_dir": "migrations"
+		}
+	],
+	// Per-company settings cache (Workers KV namespace learn-mcp-step-08-settings).
+	// Neon holds the settings (table company_settings, row-level security); KV
+	// keeps a copy close to the Worker under tenantKey(ctx, "settings"), i.e.
+	// "org:<orgId>:settings", so a cached answer is only ever one company's.
+	// update_company_settings deletes the key after it writes.
+	"kv_namespaces": [
+		{
+			"binding": "SETTINGS_CACHE",
+			"id": "f38cf878aa27431dbcb9f82f42b146c4"
+		}
+	],
+	// Workers AI, for embeddings: src/embeddings/embed.ts turns a question into
+	// 1,024 numbers with @cf/baai/bge-m3, the same model `npm run embed` used
+	// for the stored passages. The binding needs no key in the Worker. AI
+	// always runs on Cloudflare, so `npm run dev` asks you to log in to
+	// Wrangler; `npm test` never calls it (vitest.config.ts sets
+	// remoteBindings: false and EMBEDDINGS=test, the offline test embedder).
+	"ai": {
+		"binding": "AI",
+		// Said out loud: AI has no local version, every call goes to Cloudflare.
+		"remote": true
+	},
+	// The business database: Hyperdrive config learn-mcp-step-08, in front of
+	// the step-08 Neon branch's DIRECT (non -pooler) endpoint, as the
+	// connector role stockroom_app (migration 0006). Hyperdrive holds the
+	// password and pools the connections; the Worker reads
+	// env.HYPERDRIVE.connectionString (src/db/client.ts).
+	// Query caching is OFF (`npm run hyperdrive:create` passes
+	// --caching-disabled): the cache can't see which company a transaction set,
+	// so it could hand one company another's rows (book lesson 19.9).
+	// Locally, `npm run dev` connects straight to step-08-dev instead, using
+	// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE from the
+	// git-ignored .env file. Never put a localConnectionString with a password here.
+	//
+	// HYPERDRIVE_ENTERPRISE_1: the dedicated database of an enterprise-tier
+	// company (Hyperdrive config learn-mcp-step-08-enterprise-1, caching off),
+	// the Neon database tenant_enterprise_1 on the same branch, same connector
+	// role. The tenants table (migration 0008) says which company uses it; the
+	// tenant router (src/db/router.ts) picks the binding, never a tool.
+	// Locally: CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE_1 in .env.
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			"id": "375abb052f8242549f01ee8ce61a29a0"
+		},
+		{
+			"binding": "HYPERDRIVE_ENTERPRISE_1",
+			"id": "70981c6d08224d458c92765db39f774e"
+		}
+	]
+}
