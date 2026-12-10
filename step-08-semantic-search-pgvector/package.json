@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "typecheck": "wrangler types && tsc",
+    "typecheck": "wrangler types --env-file .dev.vars.example && tsc",
     "test": "vitest run",
     "db:migrate": "node --env-file=.env.dev scripts/migrate.ts",
     "db:migrate:step-08": "node --env-file=.env.step-08 scripts/migrate.ts",

@@ -7,7 +7,6 @@
  *   connector's current password (run it after db:set-app-password:step-08).
  *
  * Both read APP_DATABASE_URL from .env.step-08 (written by
- * `npm run db:set-app-password:step-08`): the step-08 branch's DIRECT
  * connection string (no -pooler: Hyperdrive does the pooling) as the
  * connector role stockroom_app. Roles belong to a Neon branch, not to one
  * database, so the same role and password reach every tenant database on the
