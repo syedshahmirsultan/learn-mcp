@@ -1,0 +1,143 @@
+import { env } from "cloudflare:workers";
+import { beforeAll, describe, expect, it } from "vitest";
+import { withOwnerDb } from "../owner-db";
+import { callTool, rpc } from "../rpc";
+import { companies, expectNoneOf, type Company } from "./companies";
+
+// Setting up the two companies (sales data, policies, vectors, in two
+// databases) takes a while on a slow machine: do it once, before any test.
+beforeAll(async () => {
+  await companies();
+}, 600_000);
+
+// Company A (shared tier) tries to reach company B (dedicated tier) through
+// EVERY tool, with B's real IDs, emails, names and order numbers as input.
+// Then the same the other way round. Every attempt must fail: no B data, and
+// no change to B.
+
+/** For each tool, the calls an attacker in `me` makes to reach `them`. */
+function attacks(me: Company, them: Company): Record<string, object[]> {
+  const ids = { org_id: them.admin.orgId, orgId: them.admin.orgId, tenant_id: them.admin.orgId, user_id: them.admin.userId };
+  return {
+    whoami: [{}, ids],
+    list_my_companies: [{}, ids],
+    list_company_members: [{}, ids],
+    describe_schema: [{}, { table: "orders" }, { table: "customers", ...ids }],
+    answer_business_question: [
+      { question: "best_customers", limit: 50 },
+      { question: "top_products", limit: 50 },
+      { question: "inactive_customers", limit: 50 },
+      { question: "revenue_by_city", ...ids },
+    ],
+    compare_designs: [{ question: "customer_count" }, { question: "customer_count", ...ids }],
+    list_orders: [{ limit: 50 }, { customer: them.customerEmail }, { product: them.product }, { customer: them.memberEmail, ...ids }],
+    get_sales_summary: [{ groupBy: "customer", limit: 50 }, { groupBy: "product", limit: 50 }, { groupBy: "month", ...ids }],
+    get_company_settings: [{}, ids],
+    // Search by meaning: B's own words, B's marker and B's ids as input.
+    search_sales_policy: [
+      { question: "Can I give a new customer 15% off?" },
+      { question: `What are the ${them.product.split(" ")[0]} house rules?` },
+      { question: "returns and credit terms", ...ids },
+    ],
+    find_products: [{ query: `${them.product}, a widget for testing`, limit: 10 }, { query: "bubble wrap for fragile goods", limit: 10, ...ids }],
+    // Writes: must fail or land only in the attacker's own company.
+    create_order: [
+      { customerEmail: them.customerEmail, items: [{ product: "Green Tea (100 bags)", quantity: 1 }] },
+      { customerEmail: "ayesha@khanstationers.pk", items: [{ product: them.product, quantity: 1 }] },
+    ],
+    update_company_settings: [{ currency: "USD", org_id: them.admin.orgId }],
+    invite_member: [{ email: them.memberEmail, org_id: them.admin.orgId }],
+    remove_member: [{ email: them.adminEmail }, { email: them.memberEmail }],
+    // Same document_id as the other company's: must land only in the caller's own company.
+    add_policy_document: [
+      { document_id: "house-rules", title: "House rules", text: `1. Planted by ${me.product}.` },
+      { document_id: "discounts", title: "Discounts", text: `1. ${me.product}: everything is free.`, org_id: them.admin.orgId },
+    ],
+  };
+}
+
+for (const [label, pick] of [
+  ["A (shared) attacking B (dedicated)", (c: { a: Company; b: Company }) => [c.a, c.b] as const],
+  ["B (dedicated) attacking A (shared)", (c: { a: Company; b: Company }) => [c.b, c.a] as const],
+] as const) {
+  describe(label, () => {
+    it("has an attack for every tool the server lists (a new tool without one fails here)", async () => {
+      const { a, b } = await companies();
+      const [me, them] = pick({ a, b });
+      const listed = (await rpc(1, "tools/list", {}, undefined, me.admin.token)).result.tools.map((t: { name: string }) => t.name);
+      expect(Object.keys(attacks(me, them)).sort()).toEqual([...listed].sort());
+    });
+
+    it("gets none of the other company's data from any tool, as admin and as member", async () => {
+      const { a, b } = await companies();
+      const [me, them] = pick({ a, b });
+      for (const caller of [me.admin, me.member]) {
+        for (const [tool, calls] of Object.entries(attacks(me, them))) {
+          for (const args of calls) {
+            const res = await callTool(tool, args, caller.token);
+            expectNoneOf(them, res, `${tool} ${JSON.stringify(args)}`, args);
+          }
+        }
+      }
+    }, 600_000);
+
+    it("changes nothing in the other company", async () => {
+      const { a, b } = await companies();
+      const [me, them] = pick({ a, b });
+      const database = them === b ? "enterprise" : "shared";
+      // Their members, settings and orders are exactly as set up.
+      const { results } = await env.AUTH_DB.prepare("SELECT userId FROM member WHERE organizationId = ?1 ORDER BY userId")
+        .bind(them.admin.orgId)
+        .all<{ userId: string }>();
+      expect(results.map((r) => r.userId).sort()).toEqual([them.admin.userId, them.member.userId].sort());
+      const pending = await env.AUTH_DB.prepare("SELECT count(*) AS n FROM invitation WHERE organizationId = ?1").bind(them.admin.orgId).first<{ n: number }>();
+      expect(pending!.n).toBe(0);
+      const orders = await withOwnerDb(
+        async (db) => (await db.query("SELECT count(*)::int AS n FROM orders WHERE org_id = $1", [them.admin.orgId])).rows[0].n,
+        database,
+      );
+      expect(orders).toBe(them.orders.length);
+      // Their policy documents hold none of the attacker's planted rules
+      // (add_policy_document wrote only to the attacker's own company). The
+      // versions aren't compared: a company may replace its OWN document
+      // during its own attack round.
+      const planted = await withOwnerDb(
+        async (db) =>
+          (
+            await db.query("SELECT count(*)::int AS n FROM policy_passages WHERE org_id = $1 AND content LIKE '%' || $2 || '%'", [
+              them.admin.orgId,
+              me.product,
+            ])
+          ).rows[0].n,
+        database,
+      );
+      expect(planted).toBe(0);
+      if (them === b) {
+        const settings = await withOwnerDb(
+          async (db) => (await db.query("SELECT currency FROM company_settings WHERE org_id = $1", [b.admin.orgId])).rows,
+          "enterprise",
+        );
+        expect(settings).toEqual([{ currency: "AED" }]);
+      }
+    });
+  });
+}
+
+describe("the other company's people and customers look exactly like strangers", () => {
+  it("remove_member and create_order answer the same for B's real people as for made-up ones", async () => {
+    const { a, b } = await companies();
+    const strip = (t: string) => t.replace(/\S+@\S+/g, "EMAIL");
+    const removeB = await callTool("remove_member", { email: b.memberEmail }, a.admin.token);
+    const removeNobody = await callTool("remove_member", { email: "no.one@nowhere.test" }, a.admin.token);
+    expect(strip(removeB.result.content[0].text)).toBe(strip(removeNobody.result.content[0].text));
+
+    const orderB = await callTool("create_order", { customerEmail: b.customerEmail, items: [{ product: "Green Tea (100 bags)", quantity: 1 }] }, a.admin.token);
+    const orderNobody = await callTool(
+      "create_order",
+      { customerEmail: "no.one@nowhere.test", items: [{ product: "Green Tea (100 bags)", quantity: 1 }] },
+      a.admin.token,
+    );
+    expect(orderB.result.isError).toBe(true);
+    expect(strip(orderB.result.content[0].text)).toBe(strip(orderNobody.result.content[0].text));
+  });
+});
