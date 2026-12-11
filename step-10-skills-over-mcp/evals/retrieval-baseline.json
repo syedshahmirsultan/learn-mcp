@@ -1,0 +1,4 @@
+{
+  "about": "The lowest scores CI accepts for the retrieval question set with the test embedder (test/retrieval-eval.test.ts). Raise them when a change improves retrieval; never lower them to make a failing change pass.",
+  "test-lexicon-v1": { "found": 8, "abstained": 2 }
+}
