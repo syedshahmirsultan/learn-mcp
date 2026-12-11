@@ -2,9 +2,9 @@
  * Moves a company between tiers in the tenants table (an operator's job,
  * done with the owner role, never by the Worker):
  *
- * npm run db:set-tenant:step-08 -- --org <company id> --dedicated HYPERDRIVE_ENTERPRISE_1 --reason "Contract: data kept apart"
- * npm run db:set-tenant:step-08 -- --org <company id> --shared
- * (db:set-tenant, without :step-08, does the same on your dev branch.)
+ * npm run db:set-tenant:step-09 -- --org <company id> --dedicated HYPERDRIVE_ENTERPRISE_1 --reason "Contract: data kept apart"
+ * npm run db:set-tenant:step-09 -- --org <company id> --shared
+ * (db:set-tenant, without :step-09, does the same on your dev branch.)
  *
  * It only changes where the company's queries are routed. It does NOT copy
  * data, so it refuses to move a company that already has sales rows in the

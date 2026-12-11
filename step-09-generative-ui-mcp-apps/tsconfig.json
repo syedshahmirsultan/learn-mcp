@@ -1,11 +1,13 @@
 {
-  // TypeScript only type-checks this project. Wrangler (esbuild) does the bundling.
+  // TypeScript only type-checks this project. cf builds it with Vite and
+  // Cloudflare's Vite plugin. The Worker's Env types come from
+  // `cf workers types`, which writes .cloudflare/types (git-ignored).
   "compilerOptions": {
     "target": "es2024",
     "lib": ["es2024"],
-    "module": "es2022",
+    "module": "esnext",
     "moduleResolution": "bundler",
-    "types": ["./worker-configuration.d.ts", "node", "@cloudflare/vitest-plugin/types"],
+    "types": ["node", "vite/client", "@cloudflare/vitest-plugin/types"],
     "strict": true,
     "noEmit": true,
     "isolatedModules": true,
@@ -15,5 +17,5 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "db/**/*.ts", "scripts/**/*.ts", "vitest.config.ts", "better-auth.cli.ts", "worker-configuration.d.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "db/**/*.ts", "scripts/**/*.ts", "vitest.config.ts", "vite.config.ts", "cloudflare.config.ts", "better-auth.cli.ts", ".cloudflare/types"]
 }

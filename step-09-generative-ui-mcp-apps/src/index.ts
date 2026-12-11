@@ -68,7 +68,10 @@ function getProtectedMcp(env: Env) {
 export default {
   // Cloudflare's docs say not to export the handler itself as the default
   // export, so we wrap it in an ordinary fetch handler.
-  async fetch(request, env, ctx) {
+  // Typed by hand (not only by `satisfies`): cloudflare.config.ts imports this
+  // module to type the Worker, and Env comes from that config, so letting
+  // TypeScript infer these types from Env would go round in a circle.
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
 
     // Better Auth: sign-in, the OAuth endpoints (/api/auth/oauth2/*), the

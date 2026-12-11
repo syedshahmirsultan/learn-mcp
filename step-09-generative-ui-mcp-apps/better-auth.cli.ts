@@ -5,7 +5,7 @@
  * SQLite, so we hand the same createAuth() an EMPTY in-memory SQLite database
  * from Node's built-in node:sqlite. The CLI compares our plugins' schema with
  * that empty database and writes every table it needs, as SQLite SQL, into
- * migrations/0001_better_auth.sql, which Wrangler then applies to D1.
+ * migrations/0001_better_auth.sql, which `cf d1 migrations apply <id> --dir migrations` then applies to D1.
  * Never deployed; the Worker uses src/auth/index.ts.
  */
 import { DatabaseSync } from "node:sqlite";

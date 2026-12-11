@@ -43,13 +43,14 @@ const policies = Object.fromEntries(
 );
 
 // Runs the tests inside the real Workers runtime (workerd), using the same
-// wrangler.jsonc as `npm run dev` and `npm test`.
+// cloudflare.config.ts as `npm run dev` and `npm run deploy`.
 export default defineConfig({
   plugins: [
     cloudflareTest({
-      wrangler: { configPath: "./wrangler.jsonc" },
+      // Read the Worker, its bindings and compatibility date from cloudflare.config.ts.
+      config: true,
       // No remote bindings: the AI binding is never connected to Cloudflare in
-      // tests, so they need no network to Cloudflare and no Wrangler login
+      // tests, so they need no network to Cloudflare and no cf login
       // (CI has neither). Embeddings come from the test embedder instead.
       remoteBindings: false,
       miniflare: {
@@ -77,7 +78,7 @@ export default defineConfig({
           EMBEDDINGS: "test",
         },
         // The Worker under test talks to the run's own database, never to
-        // your dev or step-08 branch.
+        // your dev or step-09 branch.
         hyperdrives: { HYPERDRIVE: testDb.appUrl, HYPERDRIVE_ENTERPRISE_1: testDb.enterpriseAppUrl },
       },
     }),

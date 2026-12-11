@@ -6,11 +6,11 @@
  * - "HYPERDRIVE": the shared database (neondb), with the shared tables and
  *   the tenants table. Its owner URL is MIGRATION_DATABASE_URL.
  * - Each dedicated database: the binding name the tenants table and
- *   wrangler.jsonc use, its Neon database name, and its Hyperdrive config
+ *   cloudflare.config.ts uses, its Neon database name, and its Hyperdrive config
  *   name. Its owner URL is MIGRATION_DATABASE_URL_<binding>.
  *
  * Add a dedicated database here, in src/db/router.ts (DEDICATED_BINDINGS) and
- * in wrangler.jsonc together.
+ * in cloudflare.config.ts together.
  */
 export interface TenantDatabase {
   binding: string;
@@ -18,10 +18,10 @@ export interface TenantDatabase {
   hyperdriveName: string;
 }
 
-export const SHARED: TenantDatabase = { binding: "HYPERDRIVE", database: "neondb", hyperdriveName: "learn-mcp-step-08" };
+export const SHARED: TenantDatabase = { binding: "HYPERDRIVE", database: "neondb", hyperdriveName: "learn-mcp-step-09" };
 
 export const DEDICATED: TenantDatabase[] = [
-  { binding: "HYPERDRIVE_ENTERPRISE_1", database: "tenant_enterprise_1", hyperdriveName: "learn-mcp-step-08-enterprise-1" },
+  { binding: "HYPERDRIVE_ENTERPRISE_1", database: "tenant_enterprise_1", hyperdriveName: "learn-mcp-step-09-enterprise-1" },
 ];
 
 export const ALL = [SHARED, ...DEDICATED];

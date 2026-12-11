@@ -28,7 +28,7 @@ export function registerAnswerBusinessQuestion(server: McpServer, ctx: TenantCon
       title: "Answer a sales question",
       description:
         `Answer a business question about the user's company's sales from the normalized sales database. Pick the question that fits the user's request: ${menu}. ` +
-        "Use this for any question about revenue, products, customers, cities or prices. It only answers these ten questions with fixed queries and never runs SQL you write; if the user asks something else, pick the closest question and say what it covers, or explain that it can't be answered yet.",
+        "Use this for a quick answer in words to a question about revenue, products, customers, cities or prices. When the user wants to SEE a trend, ranking or breakdown by month, product or customer (a chart), use get_sales_summary instead; to see individual orders, list_orders. It only answers these ten questions with fixed queries and never runs SQL you write; if the user asks something else, pick the closest question and say what it covers, or explain that it can't be answered yet.",
       inputSchema: z.object({
         question: z.enum(QUESTION_NAMES).describe("Which question to answer."),
         year: z

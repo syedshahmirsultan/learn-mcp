@@ -20,7 +20,7 @@ export type { Placement } from "../tenant/context";
 /**
  * Every Hyperdrive binding a dedicated company may use. A binding name read
  * from the database must be on this list, so a bad row can't point a company
- * at some other binding. Add one here (and in wrangler.jsonc) per dedicated
+ * at some other binding. Add one here (and in cloudflare.config.ts) per dedicated
  * database.
  */
 export const DEDICATED_BINDINGS = ["HYPERDRIVE_ENTERPRISE_1"] as const;

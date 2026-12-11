@@ -21,7 +21,7 @@ import { Client } from "pg";
  * warm connections to Neon and lends one out for each transaction. end()
  * gives it back to the pool; it doesn't close Neon's connection.
  *
- * Locally, `npm run dev` connects straight to the step-08-dev branch (no
+ * Locally, `npm run dev` connects straight to the step-09-dev branch (no
  * pooling, no caching) using CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
  * from the git-ignored .env file (`npm run db:set-app-password` writes it).
  */

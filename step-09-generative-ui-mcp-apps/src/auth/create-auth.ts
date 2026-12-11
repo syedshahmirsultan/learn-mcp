@@ -13,7 +13,7 @@ import { LOGIN_PAGE, CONSENT_PAGE, COMPANY_PAGE } from "./pages";
 export interface AuthSettings {
   /** The D1 sign-in database (AUTH_DB). Undefined only when the CLI loads us. */
   db: D1Database | undefined;
-  /** Public origin of this Worker, e.g. https://learn-mcp-step-08.<you>.workers.dev */
+  /** Public origin of this Worker, e.g. https://learn-mcp-step-09.<you>.workers.dev */
   baseURL: string;
   /** BETTER_AUTH_SECRET: signs cookies, the OAuth query and encrypts keys. */
   secret: string;
@@ -42,7 +42,7 @@ export async function roleInCompany(
 
 export function createAuth({ db, baseURL, secret }: AuthSettings) {
   const auth = betterAuth({
-    appName: "Stockroom sales (learn-mcp step 08)",
+    appName: "Stockroom sales (learn-mcp step 09)",
     // Where Better Auth lives on the internet. Issuer, cookies, redirects and
     // the discovery documents are all built from it, so it must be the URL
     // clients actually use (BETTER_AUTH_URL; .dev.vars overrides it locally).

@@ -14,7 +14,7 @@ let auth: Auth | undefined;
 export function getAuth(): Auth {
   // Fail closed: without a strong secret, cookies, the signed OAuth query and
   // the encrypted signing keys would all be weak. Set it with
-  // `wrangler secret put BETTER_AUTH_SECRET` (production) or in .dev.vars.
+  // `npx cf workers secrets update BETTER_AUTH_SECRET` (production, run by you) or in .dev.vars.
   const secret = env.BETTER_AUTH_SECRET;
   if (!secret || secret.length < 32) {
     throw new Error("BETTER_AUTH_SECRET is missing or shorter than 32 characters");

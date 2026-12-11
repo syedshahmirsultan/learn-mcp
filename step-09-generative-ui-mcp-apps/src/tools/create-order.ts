@@ -54,7 +54,8 @@ export function registerCreateOrder(server: McpServer, ctx: TenantContext): void
       description:
         "Record a NEW sales order for the user's company: one customer (by email) and 1 to 20 lines of product and quantity. " +
         "Each line is priced at the product's current list price; you can't set prices. The order gets the next order number (SO-...). " +
-        "Only call this when the user has clearly asked to record an order and has confirmed the customer, products and quantities; this saves real data. " +
+        "Only call this when the user has clearly asked to record an order and has given and confirmed the customer, products and quantities; this saves real data. " +
+        "If any detail is missing, or the user wants to fill it in themselves, call open_order_form instead, which shows an order form (the form calls this tool when they submit). " +
         "If a call fails with a database error, check with list_orders before calling again, so the same order isn't recorded twice.",
       inputSchema: z.strictObject({
         customerEmail: z

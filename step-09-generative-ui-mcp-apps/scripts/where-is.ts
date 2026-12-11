@@ -1,5 +1,5 @@
 /**
- * npm run db:where-is:step-08 -- --org <company id>   (db:where-is for the dev branch)
+ * npm run db:where-is:step-09 -- --org <company id>   (db:where-is for the dev branch)
  *
  * Shows where one company's data really lives: its row in the tenants table
  * (the tier the router will use), then, in EVERY tenant database, how many
@@ -16,7 +16,7 @@ import { ALL, SHARED, ownerUrlFor } from "./tenant-databases.ts";
 
 const { values } = parseArgs({ options: { org: { type: "string" } } });
 if (!values.org) {
-  console.error("Usage: npm run db:where-is:step-08 -- --org <company id>  (the whoami tool shows it)");
+  console.error("Usage: npm run db:where-is:step-09 -- --org <company id>  (the whoami tool shows it)");
   process.exit(1);
 }
 const org = values.org;

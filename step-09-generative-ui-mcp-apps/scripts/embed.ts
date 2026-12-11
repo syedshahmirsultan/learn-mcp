@@ -1,8 +1,8 @@
 /**
  * npm run embed -- --org <company id> --policies company-a [--org <id> --policies company-b ...]
  *   -> your dev branch (.env.dev)
- * npm run embed:step-08 -- (the same arguments)
- *   -> the step-08 branch (.env.step-08)
+ * npm run embed:step-09 -- (the same arguments)
+ *   -> the step-09 branch (.env.step-09)
  *
  * For each company: splits policies/<folder>/*.md into one passage per
  * numbered rule, embeds them with bge-m3 and loads them into that company's
@@ -15,7 +15,7 @@
  * git-ignored file .env.workers-ai (see .env.example):
  *   WORKERS_AI_API_TOKEN   a token with Workers AI Read and Workers AI Edit
  *   WORKERS_AI_ACCOUNT_ID  your Cloudflare account id
- * Not CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID: Wrangler reads those names
+ * Not CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID: cf and Wrangler read those names
  * from your shell and .env files and would use this narrow token for deploys
  * too (and fail, or deploy to the wrong account).
  *

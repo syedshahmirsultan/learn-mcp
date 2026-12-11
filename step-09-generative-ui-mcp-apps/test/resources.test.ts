@@ -6,8 +6,12 @@ import { rpc } from "./rpc";
 describe("sales://schema resource", () => {
   it("is listed and reads back as markdown", async () => {
     const listed = await rpc(1, "resources/list", {});
+    // The schema, plus the widgets (test/widgets.test.ts covers those).
     expect(listed.result.resources).toEqual([
       expect.objectContaining({ uri: "sales://schema", mimeType: "text/markdown" }),
+      expect.objectContaining({ uri: "ui://stockroom/orders-table.html", mimeType: "text/html;profile=mcp-app" }),
+      expect.objectContaining({ uri: "ui://stockroom/sales-chart.html", mimeType: "text/html;profile=mcp-app" }),
+      expect.objectContaining({ uri: "ui://stockroom/order-form.html", mimeType: "text/html;profile=mcp-app" }),
     ]);
 
     const read = await rpc(2, "resources/read", { uri: "sales://schema" }, "sales://schema");

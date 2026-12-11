@@ -4,15 +4,15 @@
  *
  * npm run db:set-app-password          -> the dev branch (.env.dev). Writes
  *   CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE to .env, which
- *   Wrangler reads, so `npm run dev` reaches step-08-dev as stockroom_app,
+ *   cf dev reads, so `npm run dev` reaches step-09-dev as stockroom_app,
  *   the same role production uses through Hyperdrive.
- * npm run db:set-app-password:step-08  -> the step-08 branch (.env.step-08).
- *   Writes APP_DATABASE_URL to .env.step-08, for `npm run hyperdrive:create`
+ * npm run db:set-app-password:step-09  -> the step-09 branch (.env.step-09).
+ *   Writes APP_DATABASE_URL to .env.step-09, for `npm run hyperdrive:create`
  *   or `npm run hyperdrive:update`.
  *
  * Run it after the branch's migrations (the role is made by migration 0006),
  * and again whenever you want to rotate the password. After rotating
- * step-08, run `npm run hyperdrive:update` so every Hyperdrive config (shared
+ * step-09, run `npm run hyperdrive:update` so every Hyperdrive config (shared
  * and dedicated) uses the new one: the role belongs to the branch, so one
  * password covers all its databases.
  */
@@ -23,7 +23,7 @@ import { DEDICATED, withDatabase } from "./tenant-databases.ts";
 
 const TARGETS = {
   dev: { file: ".env", key: "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE" },
-  "step-08": { file: ".env.step-08", key: "APP_DATABASE_URL" },
+  "step-09": { file: ".env.step-09", key: "APP_DATABASE_URL" },
 } as const;
 
 const target = process.argv[2] as keyof typeof TARGETS;
@@ -41,7 +41,7 @@ const appUrl = await setAppRolePassword(ownerUrl);
 const { file, key } = TARGETS[target];
 setLine(file, key, appUrl);
 // The role and its password cover every database on the branch. For local
-// dev, Wrangler also needs one string per dedicated database binding.
+// dev, cf dev also needs one string per dedicated database binding.
 if (target === "dev") {
   for (const d of DEDICATED) {
     setLine(file, `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_${d.binding}`, withDatabase(appUrl, d.database));

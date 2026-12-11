@@ -1,6 +1,6 @@
 /**
  * npm run db:migrate          -> your dev branch    (reads .env.dev)
- * npm run db:migrate:step-08  -> the step-08 branch (reads .env.step-08)
+ * npm run db:migrate:step-09  -> the step-09 branch (reads .env.step-09)
  *
  * Both files are git-ignored and hold MIGRATION_DATABASE_URL: Neon's DIRECT
  * (not -pooler) connection string for that branch. Migrations need a direct
@@ -13,7 +13,7 @@ import { describeTarget, migrate } from "../db/migrate.ts";
 
 const url = process.env.MIGRATION_DATABASE_URL;
 if (!url) {
-  console.error("MIGRATION_DATABASE_URL is not set. Copy .env.example to .env.dev (or .env.step-08) and fill it in.");
+  console.error("MIGRATION_DATABASE_URL is not set. Copy .env.example to .env.dev (or .env.step-09) and fill it in.");
   process.exit(1);
 }
 

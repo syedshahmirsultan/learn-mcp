@@ -8,6 +8,7 @@ import { registerCompareDesigns } from "./tools/compare-designs";
 import { registerListOrders } from "./tools/list-orders";
 import { registerGetSalesSummary } from "./tools/get-sales-summary";
 import { registerCreateOrder } from "./tools/create-order";
+import { registerOpenOrderForm } from "./tools/open-order-form";
 import { registerListMyCompanies } from "./tools/list-my-companies";
 import { registerGetCompanySettings } from "./tools/get-company-settings";
 import { registerUpdateCompanySettings } from "./tools/update-company-settings";
@@ -17,6 +18,7 @@ import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
 import { registerFindProducts } from "./tools/find-products";
 import { registerAddPolicyDocument } from "./tools/add-policy-document";
 import { registerSchemaResource } from "./resources/schema";
+import { registerWidget } from "./widgets/resources";
 import { registerReviewSales } from "./prompts/review-sales";
 import type { TenantContext } from "./tenant";
 
@@ -38,7 +40,7 @@ import type { TenantContext } from "./tenant";
  */
 export function createServer(ctx: TenantContext): McpServer {
   const server = new McpServer({
-    name: "learn-mcp-step-08",
+    name: "learn-mcp-step-09",
     version: "0.5.0",
   });
 
@@ -59,6 +61,8 @@ export function createServer(ctx: TenantContext): McpServer {
 
   // The one tool that writes: records an order, in a single transaction.
   registerCreateOrder(server, ctx);
+  // Read-only: shows the order form widget; the WIDGET calls create_order when the user submits.
+  registerOpenOrderForm(server, ctx);
 
   // The company: which companies you're in, its settings, its members.
   // Reading is for everyone; changing settings and members is admin-only
@@ -73,6 +77,12 @@ export function createServer(ctx: TenantContext): McpServer {
 
   // Resources: the host application (or the user) decides what to read.
   registerSchemaResource(server, ctx);
+
+  // Widgets (MCP Apps): ui:// resources a host renders in a sandboxed iframe
+  // when a tool that points at them returns. Built by npm run build:widgets.
+  registerWidget(server, "orders-table", "Orders table", "Table of individual orders (date, customer, products, total) with Load more. Shown with list_orders: use it when the user wants to see or look up orders.");
+  registerWidget(server, "sales-chart", "Sales chart", "Bar chart of revenue by month (trend) or by product or customer (ranking). Shown with get_sales_summary: use it when the user asks how sales are going or what sells best.");
+  registerWidget(server, "order-form", "Order form", "Form to enter a new order (customer, products, quantities). Shown with open_order_form: use it when the user wants to place an order; it calls create_order on submit.");
 
   // Prompts: the user picks these, for example as a slash command.
   registerReviewSales(server, ctx);

@@ -1,6 +1,6 @@
 /**
  * npm run db:seed-my-company -- --org <your company id>          (dev branch, .env.dev)
- * npm run db:seed-my-company:step-08 -- --org <your company id>  (step-08, .env.step-08)
+ * npm run db:seed-my-company:step-09 -- --org <your company id>  (step-09, .env.step-09)
  *
  * Copies the demo company's sales into YOUR company, so your signed-in
  * account sees data in the tools. Your company id is the orgId that the
@@ -9,7 +9,7 @@
  *
  * It copies into the company's OWN database: the shared one, or, for a
  * dedicated-tier company (the tenants table), its dedicated one. Set the tier
- * first (npm run db:set-tenant:step-08), then seed.
+ * first (npm run db:set-tenant:step-09), then seed.
  */
 import { parseArgs } from "node:util";
 import pg from "pg";

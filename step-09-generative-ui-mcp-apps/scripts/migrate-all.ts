@@ -1,6 +1,6 @@
 /**
  * npm run db:migrate:all          -> every tenant database on your dev branch (.env.dev)
- * npm run db:migrate:all:step-08  -> every tenant database on step-08       (.env.step-08)
+ * npm run db:migrate:all:step-09  -> every tenant database on step-09       (.env.step-09)
  *
  * Runs the SAME numbered migrations (db/migrations) on the shared database
  * first, then on every dedicated database, so all tenant databases always

@@ -9,7 +9,7 @@ import { B_EMAIL, B_PRODUCT, twoCompanies } from "./two-companies";
 /**
  * The gaps row-level security doesn't close by itself (book lesson 19.10),
  * each with a check. Hyperdrive query caching being off is in NOTES.md
- * (`wrangler hyperdrive get` shows it), since tests can't reach that setting.
+ * (`npx cf hyperdrive get <id>` shows it), since tests can't reach that setting.
  */
 
 const POLICY = "(org_id = current_setting('app.tenant_id'::text, true))";

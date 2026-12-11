@@ -39,6 +39,13 @@ function attacks(me: Company, them: Company): Record<string, object[]> {
       { question: `What are the ${them.product.split(" ")[0]} house rules?` },
       { question: "returns and credit terms", ...ids },
     ],
+    // The order form's pickers: never the other company's customers or products,
+    // even when the prefill names them.
+    open_order_form: [
+      {},
+      { customerEmail: them.customerEmail, items: [{ product: them.product, quantity: 1 }] },
+      { customerEmail: them.customerEmail, ...ids },
+    ],
     find_products: [{ query: `${them.product}, a widget for testing`, limit: 10 }, { query: "bubble wrap for fragile goods", limit: 10, ...ids }],
     // Writes: must fail or land only in the attacker's own company.
     create_order: [
