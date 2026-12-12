@@ -1,0 +1,28 @@
+.orders { padding: 4px 2px 8px; }
+.orders-summary { margin: 0 0 8px; }
+/* Long tables scroll inside the widget instead of growing the chat forever. */
+.orders-scroll {
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid var(--w-border);
+  border-radius: var(--w-radius);
+  margin-bottom: 8px;
+}
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 6px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--w-border); }
+th {
+  position: sticky;
+  top: 0;
+  background: var(--w-bg-alt);
+  color: var(--w-text-muted);
+  font-weight: var(--font-weight-semibold, 600);
+  white-space: nowrap;
+}
+tbody tr:last-child td { border-bottom: none; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nowrap { white-space: nowrap; }
+.products { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Phones and narrow chat panes: keep the columns that matter. */
+@media (max-width: 560px) {
+  .hide-narrow { display: none; }
+}
