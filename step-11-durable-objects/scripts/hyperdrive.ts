@@ -8,10 +8,10 @@
  *   = the dedicated one, learn-mcp-step-11-enterprise-1). Give Claude only the
  *   id it prints, for that binding in cloudflare.config.ts.
  * npm run hyperdrive:update               -> gives EVERY config in cloudflare.config.ts the
- *   connector's current password (run it after db:set-app-password:step-11).
+ *   connector's current password (run it after db:set-app-password---).
  *
  * Both read APP_DATABASE_URL from .env.step-11 (written by
- * db:set-app-password:step-11): the step-11 branch's DIRECT (no -pooler)
+ * db:set-app-password---): the step-11 branch's DIRECT (no -pooler)
  * connection string as the connector role stockroom_app. Roles belong to a
  * Neon branch, not to one database, so the same role and password reach
  * every tenant database on the branch; only the database name differs.
