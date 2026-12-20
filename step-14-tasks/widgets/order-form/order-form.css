@@ -1,0 +1,19 @@
+.order-form, .order-done { padding: 4px 2px 8px; display: grid; gap: 10px; }
+.order-done p, .order-done ul { margin: 0; }
+.field { display: grid; gap: 4px; }
+.field span { color: var(--w-text-muted); }
+select, input {
+  font: inherit;
+  color: var(--w-text);
+  background: var(--w-bg);
+  border: 1px solid var(--w-border);
+  border-radius: var(--w-radius);
+  padding: 6px 8px;
+  min-width: 0;
+}
+select:focus, input:focus { outline: 2px solid var(--w-accent); outline-offset: 1px; }
+.lines { display: grid; gap: 6px; justify-items: start; }
+.line { display: grid; grid-template-columns: 1fr 90px 34px; gap: 6px; width: 100%; }
+.remove { padding: 0; }
+.estimate { margin: 0; }
+button.primary { justify-self: start; background: var(--w-accent); color: var(--color-text-inverse, #fff); border-color: transparent; }
