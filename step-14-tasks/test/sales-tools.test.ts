@@ -31,6 +31,7 @@ describe("tool list", () => {
         "create_order",
         "describe_schema",
         "find_products",
+        "generate_sales_report",
         "get_company_settings",
         "get_import_status",
         "get_report_status",
@@ -50,7 +51,7 @@ describe("tool list", () => {
         "whoami",
       ].sort(),
     );
-    const writers = ["create_order", "bulk_import_orders", "add_to_draft", "clear_draft", "submit_draft", "update_company_settings", "update_company_playbook", "invite_member", "remove_member", "add_policy_document", "start_sales_report", "approve_report"];
+    const writers = ["create_order", "bulk_import_orders", "add_to_draft", "clear_draft", "submit_draft", "update_company_settings", "update_company_playbook", "invite_member", "remove_member", "add_policy_document", "start_sales_report", "generate_sales_report", "approve_report"];
     for (const t of tools) expect(t.annotations.readOnlyHint, t.name).toBe(!writers.includes(t.name));
     // The ones that overwrite or remove say so, so clients can ask first.
     const destructive = tools.filter((t) => (t.annotations as { destructiveHint?: boolean }).destructiveHint).map((t) => t.name).sort();

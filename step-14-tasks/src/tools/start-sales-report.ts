@@ -1,10 +1,20 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { forTenant } from "../db/tenant";
-import { failReport, startOrFindReport } from "../reports/store";
-import { runStatus, startRun, type ReportWorkflow } from "../reports/runs";
+import { beginReport } from "../reports/begin";
+import type { ReportWorkflow } from "../reports/runs";
 import type { TenantContext } from "../tenant";
-import { guardWrite, logFailure, toolError } from "./errors";
+import { guardWrite, toolError } from "./errors";
+
+/** The year to report on: the input of start_sales_report and generate_sales_report. */
+export function yearInput() {
+  const thisYear = new Date().getUTCFullYear();
+  return z
+    .number({ error: "year must be a whole number, such as 2025." })
+    .int({ error: "year must be a whole number, such as 2025." })
+    .min(2000, { error: "year must be 2000 or later." })
+    .max(thisYear, { error: `year can't be after ${thisYear}.` })
+    .describe("The calendar year to report on, such as 2025. If the user doesn't say, ask which year.");
+}
 
 const Output = z.object({
   report_id: z.string().describe("The report's ID, which is also its run ID. get_report_status takes it."),
@@ -17,21 +27,11 @@ const Output = z.object({
  * Starts a sales report for a year: the generate_sales_report Workflow
  * (src/reports/workflow.ts) does the work in the background, and this tool
  * answers straight away with the report's ID.
- *
- * 1. Record the report in Neon as queued, for this user in this company
- *    (or find the one they already have in progress for that year).
- * 2. Create the Workflow instance, with the report ID as its ID and the
- *    tenant envelope as its params.
- *
- * The row comes first, so the run always finds its report. If creating the
- * instance fails, the report is marked failed, so it doesn't sit "queued"
- * forever. If the answer is lost after the instance was created, calling
- * again finds the same report and the same run.
+ * src/reports/begin.ts does the starting.
  *
  * Any member may start one: a report only reads the company's sales.
  */
 export function registerStartSalesReport(server: McpServer, ctx: TenantContext, workflow: ReportWorkflow): void {
-  const thisYear = new Date().getUTCFullYear();
   server.registerTool(
     "start_sales_report",
     {
@@ -42,12 +42,7 @@ export function registerStartSalesReport(server: McpServer, ctx: TenantContext, 
         "If the user already has a report for that year in progress, it returns that one instead of starting another, so it is safe to call again. " +
         "For a quick answer about sales, use get_sales_summary or answer_business_question instead. Only start a report when the user asks for one.",
       inputSchema: z.strictObject({
-        year: z
-          .number({ error: "year must be a whole number, such as 2025." })
-          .int({ error: "year must be a whole number, such as 2025." })
-          .min(2000, { error: "year must be 2000 or later." })
-          .max(thisYear, { error: `year can't be after ${thisYear}.` })
-          .describe("The calendar year to report on, such as 2025. If the user doesn't say, ask which year."),
+        year: yearInput(),
       }),
       outputSchema: Output,
       // It writes (a report row and a run), so not read-only; it only ADDS, so
@@ -57,24 +52,13 @@ export function registerStartSalesReport(server: McpServer, ctx: TenantContext, 
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     guardWrite(ctx, "start_sales_report", "get_report_status", async ({ year }: { year: number }) => {
-      const { row, isNew } = await forTenant(ctx, (db) => startOrFindReport(db, ctx.orgId, ctx.userId, year));
-
-      // A report already in progress keeps its run. Only a queued one whose
-      // run was never created (an earlier call broke in between) needs one now.
-      const needsRun = isNew || (row.status === "queued" && (await runStatus(workflow, row.report_id)) === "unknown");
-      if (needsRun) {
-        try {
-          await startRun(workflow, ctx, row.report_id, year);
-        } catch (err) {
-          logFailure("start_sales_report", err);
-          await forTenant(ctx, (db) =>
-            failReport(db, ctx.orgId, row.report_id, "The report's background run could not be started. Start a new report to try again."),
-          ).catch((e) => logFailure("start_sales_report", e));
-          return toolError(
-            "start_sales_report could not start the report's background run just now, so no report is being built. Wait a moment and call it once more; if it fails again, tell the user the report service is unavailable.",
-          );
-        }
+      const begun = await beginReport(ctx, workflow, "start_sales_report", year);
+      if (!begun) {
+        return toolError(
+          "start_sales_report could not start the report's background run just now, so no report is being built. Wait a moment and call it once more; if it fails again, tell the user the report service is unavailable.",
+        );
       }
+      const { row, isNew } = begun;
 
       const status = row.status === "running" ? "running" : "queued";
       const text = isNew

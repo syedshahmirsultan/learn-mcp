@@ -3,7 +3,7 @@ import type { Client } from "pg";
 import { roleInCompany } from "../auth/create-auth";
 import { forTenant, lookupPlacement } from "../db/tenant";
 import type { TenantEnvelope } from "../tenant/context";
-import { ApprovalEvent, APPROVAL_EVENT, combine, ReportParams, type Page, type PageTotals } from "./report";
+import { ApprovalEvent, APPROVAL_EVENT, combine, ReportParams, TOO_MANY_ORDERS, type Page, type PageTotals } from "./report";
 import {
   ensureReport,
   expireReport,
@@ -131,7 +131,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
         inCompany(async (db) => {
           const planned = await planPages(db, tenant.orgId, year, pageSize);
           if (planned.length > MAX_PAGES) {
-            await failReport(db, tenant.orgId, reportId, `This year has more than ${MAX_PAGES * pageSize} orders, more than one report can read.`);
+            await failReport(db, tenant.orgId, reportId, `${TOO_MANY_ORDERS} ${MAX_PAGES * pageSize} orders, more than one report can read.`);
             return null;
           }
           await setPagesTotal(db, tenant.orgId, reportId, planned.length);

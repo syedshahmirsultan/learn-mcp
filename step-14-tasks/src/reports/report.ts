@@ -32,6 +32,13 @@ export const ApprovalEvent = z.object({
 });
 export type ApprovalEvent = z.infer<typeof ApprovalEvent>;
 
+/**
+ * How the error of a report with too many orders begins. The job ran and said
+ * no, unlike a step that broke, and a task tells the two apart
+ * (src/tasks/report-task.ts).
+ */
+export const TOO_MANY_ORDERS = "This year has more than";
+
 /** One page: a range of order IDs, both ends included. */
 export type Page = { first: number; last: number };
 

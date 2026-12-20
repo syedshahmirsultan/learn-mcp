@@ -12,6 +12,7 @@ import { registerOpenOrderForm } from "./tools/open-order-form";
 import { registerBulkImportOrders } from "./tools/bulk-import-orders";
 import { registerGetImportStatus } from "./tools/get-import-status";
 import { registerStartSalesReport } from "./tools/start-sales-report";
+import { registerGenerateSalesReport } from "./tools/generate-sales-report";
 import { registerGetReportStatus } from "./tools/get-report-status";
 import { registerApproveReport } from "./tools/approve-report";
 import { registerAddToDraft } from "./tools/add-to-draft";
@@ -31,6 +32,7 @@ import { registerSchemaResource } from "./resources/schema";
 import { registerWidget } from "./widgets/resources";
 import { registerReviewSales } from "./prompts/review-sales";
 import { createSkills } from "./skills";
+import { attachTasks } from "./tasks";
 import { embedderFromEnv } from "./embeddings/embed";
 import type { TenantContext } from "./tenant";
 
@@ -84,6 +86,11 @@ export function createServer(ctx: TenantContext): McpServer {
   registerGetImportStatus(server, ctx);
   // A yearly sales report, built in the background by the generate_sales_report
   // Workflow (src/reports). Like the queue, the Workflow binding is passed in.
+  // generate_sales_report answers with an MCP task where the client supports
+  // Tasks; the tasks/ methods follow it. start_sales_report and
+  // get_report_status do the same job for every other client.
+  registerGenerateSalesReport(server, ctx, env.SALES_REPORT);
+  attachTasks(server, ctx, env.SALES_REPORT);
   registerStartSalesReport(server, ctx, env.SALES_REPORT);
   registerGetReportStatus(server, ctx, env.SALES_REPORT);
   // Admin-only: sends the approval event the waiting run publishes on.

@@ -40,3 +40,17 @@ export async function runStatus(workflow: ReportWorkflow, reportId: string): Pro
     return "unknown";
   }
 }
+
+/**
+ * Has the run ended, or is there none? Unlike runStatus, a failed lookup is
+ * NOT taken for a missing run: a task reported as failed can never come back,
+ * so one hiccup at Cloudflare must not end it. When in doubt, it's alive.
+ */
+export async function runIsDead(workflow: ReportWorkflow, reportId: string): Promise<boolean> {
+  try {
+    const { status } = await (await workflow.get(reportId)).status();
+    return status === "errored" || status === "terminated" || status === "complete";
+  } catch (err) {
+    return err instanceof Error && err.message.includes("instance.not_found");
+  }
+}

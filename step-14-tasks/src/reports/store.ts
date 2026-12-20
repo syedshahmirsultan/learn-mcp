@@ -248,3 +248,12 @@ export async function findVisibleReport(
   );
   return rows[0];
 }
+
+/** A report this user started, for its task. Anyone else's looks like one that doesn't exist: undefined. */
+export async function findOwnReport(db: Client, orgId: string, userId: string, reportId: string): Promise<ReportRow | undefined> {
+  const { rows } = await db.query<ReportRow>(
+    "SELECT * FROM sales_reports WHERE org_id = $1 AND started_by = $2 AND report_id = $3",
+    [orgId, userId, reportId],
+  );
+  return rows[0];
+}

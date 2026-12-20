@@ -14,7 +14,7 @@ const META = {
 let tokenPromise: Promise<string> | undefined;
 export const testToken = () => (tokenPromise ??= signUpTestUser().then((u) => u.token));
 
-export async function request(id: number, method: string, params: object, name?: string, token?: string): Promise<Response> {
+export async function request(id: number, method: string, params: object, name?: string, token?: string, clientCapabilities: object = {}): Promise<Response> {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token ?? (await testToken())}`,
     "Content-Type": "application/json",
@@ -26,13 +26,13 @@ export async function request(id: number, method: string, params: object, name?:
   return exports.default.fetch("http://example.com/mcp", {
     method: "POST",
     headers,
-    body: JSON.stringify({ jsonrpc: "2.0", id, method, params: { ...params, _meta: META } }),
+    body: JSON.stringify({ jsonrpc: "2.0", id, method, params: { ...params, _meta: { ...META, "io.modelcontextprotocol/clientCapabilities": clientCapabilities } } }),
   });
 }
 
 // The handler answers as plain JSON or as a one-event SSE stream.
-export async function rpc(id: number, method: string, params: object, name?: string, token?: string): Promise<any> {
-  const body = await (await request(id, method, params, name, token)).text();
+export async function rpc(id: number, method: string, params: object, name?: string, token?: string, clientCapabilities?: object): Promise<any> {
+  const body = await (await request(id, method, params, name, token, clientCapabilities)).text();
   const json = body.trimStart().startsWith("{")
     ? body
     : body

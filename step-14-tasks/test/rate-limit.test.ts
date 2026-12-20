@@ -73,6 +73,7 @@ describe("over MCP", () => {
     bulk_import_orders: { csv: "order_date,customer_email,product,quantity\n2025-11-03,ayesha@khanstationers.pk,Green Tea (100 bags),1" },
     clear_draft: {},
     create_order: { customerEmail: "ayesha@khanstationers.pk", items: [{ product: "Green Tea (100 bags)", quantity: 1 }] },
+    generate_sales_report: { year: 2025 },
     invite_member: { email: "new.person@example.com" },
     remove_member: { email: "nobody@example.com" },
     start_sales_report: { year: 2025 },
