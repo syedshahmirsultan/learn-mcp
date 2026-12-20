@@ -54,10 +54,13 @@ _To be written by me._
 - `claude2.png`: the report published, checked in Claude
 - `chatgpt.png`: checking the report in ChatGPT, waiting for approval
 - `chatgpt1.png`: the report's summary in ChatGPT
-- `chatgpt2.png`: approving the report in ChatGPT (taken while it was still answering)
-
+- `chatgpt2.png`: asking ChatGPT to approve the report
 
 
 ## Reflection
+Learn about Cloudflare Workers: get an idea of what they are and how they work, how they hold state, and their use cases, like how they hold state for longer. Also learn that fix for the error which I was facing from step one onwards. I fixed that error and learned about that.
 
+The hard thing, honestly, was that error. It was a little hard for a me. I was not able to get the idea, but now somebody has also faced that error, and he wrote something about that. My Claude went and searched that and applied the same solution.And that worked for me.
+
+In the future, I will try to build other connectors. I will use these workflows of Cloudflare. 
 
