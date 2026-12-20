@@ -1,0 +1,13 @@
+.chart { padding: 4px 2px 8px; }
+.chart-title { margin: 0; font-weight: var(--font-weight-semibold, 600); }
+.chart-sub { margin: 2px 0 10px; }
+.chart-svg { width: 100%; height: auto; display: block; }
+.chart-svg .bar { fill: var(--w-accent); }
+.chart-svg .axis { stroke: var(--w-border); }
+.chart-svg .value, .chart-svg .label { fill: var(--w-text-muted); font-size: 11px; font-family: var(--w-font); }
+.rank { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rank li { display: grid; grid-template-columns: minmax(90px, 34%) 1fr auto; gap: 10px; align-items: center; }
+.rank-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank-track { height: 14px; background: var(--w-bg-alt); border-radius: var(--w-radius); overflow: hidden; }
+.rank-bar { display: block; height: 100%; background: var(--w-accent); border-radius: var(--w-radius); }
+.rank-value { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--w-text-muted); }
