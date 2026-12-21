@@ -6,7 +6,7 @@ import { failReport, startOrFindReport, type ReportRow } from "./store";
 
 /**
  * Starts a report for the caller, or finds the one they already have in
- * progress for that year. Shared by start_sales_report and
+ * progress for the same years. Shared by start_sales_report and
  * generate_sales_report, so both start exactly the same job.
  *
  * 1. Record the report in Neon as queued, for this user in this company.
@@ -26,15 +26,16 @@ export async function beginReport(
   workflow: ReportWorkflow,
   tool: string,
   year: number,
+  throughYear = year,
 ): Promise<{ row: ReportRow; isNew: boolean } | null> {
-  const { row, isNew } = await forTenant(ctx, (db) => startOrFindReport(db, ctx.orgId, ctx.userId, year));
+  const { row, isNew } = await forTenant(ctx, (db) => startOrFindReport(db, ctx.orgId, ctx.userId, year, throughYear));
 
   // A report already in progress keeps its run. Only a queued one whose
   // run was never created (an earlier call broke in between) needs one now.
   const needsRun = isNew || (row.status === "queued" && (await runStatus(workflow, row.report_id)) === "unknown");
   if (needsRun) {
     try {
-      await startRun(workflow, ctx, row.report_id, year);
+      await startRun(workflow, ctx, row.report_id, year, throughYear);
     } catch (err) {
       logFailure(tool, err);
       await forTenant(ctx, (db) =>

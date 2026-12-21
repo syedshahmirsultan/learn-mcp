@@ -127,7 +127,7 @@ describe("sales report tasks", { timeout: 300_000 }, () => {
     const broke = (await task(admin, await row(admin, "failed", 'The report stopped at step "combine" after several tries.'))).result;
     expect(broke).toMatchObject({ status: "failed", error: { code: -32603, message: expect.stringContaining("combine") } });
 
-    for (const [status, error] of [["refused", "No longer a member."], ["failed", "This year has more than 100000 orders, more than one report can read."]]) {
+    for (const [status, error] of [["refused", "No longer a member."], ["failed", "This report would cover more than 100000 orders, more than one report can read."]]) {
       const refused = (await task(admin, await row(admin, status, error))).result;
       expect(refused, error).toMatchObject({ status: "completed", result: { isError: true, content: [{ type: "text", text: error }] } });
     }

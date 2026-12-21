@@ -75,6 +75,13 @@ describe("sales report tools", { timeout: 300_000 }, () => {
       current_step: "wait-for-approval",
       published_at: null,
     });
+    // The whole report only when asked for, as the TaskStatus widget does. It stays small enough for any host.
+    expect(done.structuredContent.report).toBeNull();
+    const full = await status(colleague, { report_id, include_report: true });
+    expect(full.structuredContent.report).toMatchObject({ year: YEAR, revenue: 1127970, orders: 119 });
+    expect(full.structuredContent.report.months).toHaveLength(12);
+    expect(full.structuredContent.report.top_products).toHaveLength(10);
+    expect(JSON.stringify(full).length).toBeLessThan(20_000);
     expect(done.structuredContent.summary).toMatchObject({
       revenue: 1127970,
       orders: 119,

@@ -18,6 +18,21 @@ export const Summary = z.object({
 });
 export type Summary = z.infer<typeof Summary>;
 
+/** The whole report, as saved by the Workflow (SalesReport in report.ts). */
+export const FullReport = z.object({
+  year: z.number().int(),
+  through_year: z.number().int().optional().describe("The last year covered, for a report over several years."),
+  orders: z.number().int(),
+  units: z.number().int(),
+  revenue: Money,
+  months: z.array(z.object({ month: z.string().describe("YYYY-MM"), orders: z.number().int(), units: z.number().int(), revenue: Money })),
+  top_products: z.array(z.object({ product: z.string(), category: z.string(), units: z.number().int(), revenue: Money })).describe("The top 10 by revenue."),
+  top_customers: z.array(z.object({ customer: z.string(), city: z.string(), orders: z.number().int(), revenue: Money })).describe("The top 10 by revenue."),
+  products_sold: z.number().int(),
+  customers_buying: z.number().int(),
+  pages: z.number().int(),
+});
+
 export function summarize(r: SalesReport): Summary {
   const best = r.months.reduce<SalesReport["months"][number] | null>((b, m) => (m.revenue > (b?.revenue ?? 0) ? m : b), null);
   return {

@@ -1,8 +1,10 @@
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { beginReport } from "../reports/begin";
 import type { ReportWorkflow } from "../reports/runs";
 import type { TenantContext } from "../tenant";
+import { widgetUri } from "../widgets/resources";
 import { guardWrite, toolError } from "./errors";
 
 /** The year to report on: the input of start_sales_report and generate_sales_report. */
@@ -32,7 +34,8 @@ const Output = z.object({
  * Any member may start one: a report only reads the company's sales.
  */
 export function registerStartSalesReport(server: McpServer, ctx: TenantContext, workflow: ReportWorkflow): void {
-  server.registerTool(
+  registerAppTool(
+    server,
     "start_sales_report",
     {
       title: "Start a yearly sales report",
@@ -50,6 +53,8 @@ export function registerStartSalesReport(server: McpServer, ctx: TenantContext, 
       // in progress (idempotent). Only this server's own database and Workflow
       // (not open-world).
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      // The standard MCP Apps link to the widget. Hosts without apps ignore it.
+      _meta: { ui: { resourceUri: widgetUri("task-status") } },
     },
     guardWrite(ctx, "start_sales_report", "get_report_status", async ({ year }: { year: number }) => {
       const begun = await beginReport(ctx, workflow, "start_sales_report", year);

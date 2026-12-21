@@ -13,6 +13,7 @@ describe("sales://schema resource", () => {
       expect.objectContaining({ uri: "ui://stockroom/orders-table.html", mimeType: "text/html;profile=mcp-app" }),
       expect.objectContaining({ uri: "ui://stockroom/sales-chart.html", mimeType: "text/html;profile=mcp-app" }),
       expect.objectContaining({ uri: "ui://stockroom/order-form.html", mimeType: "text/html;profile=mcp-app" }),
+      expect.objectContaining({ uri: "ui://stockroom/task-status.html", mimeType: "text/html;profile=mcp-app" }),
       expect.objectContaining({ uri: "skill://stockroom/monthly-sales-review/SKILL.md", mimeType: "text/markdown" }),
     ]);
 

@@ -14,6 +14,8 @@ export const ReportParams = z.object({
   // Also the Workflow instance's ID.
   reportId: z.uuid(),
   year: z.number().int().min(2000).max(2100),
+  // The last year covered, for a report over several years. Left out: only `year`.
+  throughYear: z.number().int().min(2000).max(2100).optional(),
   // Orders per page. 500 by default; the tests use small pages to get several.
   pageSize: z.number().int().min(10).max(1000).default(500),
 });
@@ -33,14 +35,35 @@ export const ApprovalEvent = z.object({
 export type ApprovalEvent = z.infer<typeof ApprovalEvent>;
 
 /**
+ * The starter's answer to "this report is large, build it?", sent to the
+ * waiting run by tasks/update (src/tasks). It says WHO answered, from the
+ * verified token of that call; the run compares them with who started it.
+ */
+export const SIZE_ANSWER_EVENT = "report-size-answer";
+export const SizeAnswer = z.object({
+  orgId: z.string().min(1),
+  userId: z.string().min(1),
+  requestId: z.string().min(1),
+  confirmed: z.boolean(),
+});
+export type SizeAnswer = z.infer<typeof SizeAnswer>;
+
+/** The most years one report may cover (also a CHECK in migration 0018). */
+export const MAX_YEARS = 5;
+
+/** "2025", or "2024 to 2025" for a report over several years. */
+export const yearsOf = (r: { year: number; through_year?: number | null }): string =>
+  r.through_year && r.through_year > r.year ? `${r.year} to ${r.through_year}` : String(r.year);
+
+/**
  * How the error of a report with too many orders begins. The job ran and said
  * no, unlike a step that broke, and a task tells the two apart
  * (src/tasks/report-task.ts).
  */
-export const TOO_MANY_ORDERS = "This year has more than";
+export const TOO_MANY_ORDERS = "This report would cover more than";
 
-/** One page: a range of order IDs, both ends included. */
-export type Page = { first: number; last: number };
+/** One page: a range of order IDs, both ends included, and how many of the report's orders are in it. */
+export type Page = { first: number; last: number; orders: number };
 
 /**
  * One page's totals. Money is in whole cents (paisa), so adding pages up is
@@ -55,10 +78,12 @@ export type PageTotals = {
 /** The finished report, as saved in sales_reports.report. Money in rupees, 2 decimals. */
 export type SalesReport = {
   year: number;
+  /** The last year covered: the same as `year` for a report over one year. */
+  through_year: number;
   orders: number;
   units: number;
   revenue: number;
-  /** All 12 months of the year, in order, with zeros for a month without orders. */
+  /** Every month of every year covered, in order, with zeros for a month without orders. */
   months: { month: string; orders: number; units: number; revenue: number }[];
   /** The 10 products with the most revenue. */
   top_products: { product: string; category: string; units: number; revenue: number }[];
@@ -93,7 +118,7 @@ const byRevenue = <T extends { revenueCents: number }>(name: (t: T) => string) =
  * Merges the pages' partial totals into the report. Each order sits on exactly
  * one page (pages are ranges of order IDs), so order counts simply add up.
  */
-export function combine(year: number, pages: PageTotals[]): SalesReport {
+export function combine(year: number, pages: PageTotals[], throughYear = year): SalesReport {
   const months = sumBy(pages.flatMap((p) => p.months), (m) => m.month, (into, m) => {
     into.orders += m.orders;
     into.units += m.units;
@@ -108,8 +133,8 @@ export function combine(year: number, pages: PageTotals[]): SalesReport {
     into.revenueCents += c.revenueCents;
   }).sort(byRevenue((c) => c.customer));
 
-  const allMonths = Array.from({ length: 12 }, (_, i) => {
-    const month = `${year}-${String(i + 1).padStart(2, "0")}`;
+  const allMonths = Array.from({ length: 12 * (throughYear - year + 1) }, (_, i) => {
+    const month = `${year + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
     const m = months.find((x) => x.month === month);
     return { month, orders: m?.orders ?? 0, units: m?.units ?? 0, revenue: rupees(m?.revenueCents ?? 0) };
   });
@@ -117,6 +142,7 @@ export function combine(year: number, pages: PageTotals[]): SalesReport {
 
   return {
     year,
+    through_year: throughYear,
     orders: months.reduce((sum, m) => sum + m.orders, 0),
     units: months.reduce((sum, m) => sum + m.units, 0),
     revenue: rupees(totalCents),

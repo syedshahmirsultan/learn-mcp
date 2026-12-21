@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { ReportWorkflow } from "../reports/runs";
 import type { TenantContext } from "../tenant";
 import { logFailure } from "../tools/errors";
-import { getReportTask, ownReport } from "./report-task";
+import { answerReportTask, cancelReportTask, getReportTask } from "./report-task";
 
 /**
  * The server side of the MCP Tasks extension: it lets a tool answer with a
@@ -25,9 +25,22 @@ const MISSING_CLIENT_CAPABILITY = -32021;
  * that doesn't know them would look like an empty answer.
  */
 export function supportsTasks(call: ServerContext): boolean {
+  return clientCapabilities(call)?.extensions?.[TASKS_EXTENSION] !== undefined;
+}
+
+/**
+ * Can the client show the user a form? A question may only be put to a client
+ * that says so. An empty elicitation object means forms, as the spec defines.
+ */
+export function supportsForms(call: ServerContext): boolean {
+  const elicitation = clientCapabilities(call)?.elicitation;
+  return elicitation !== undefined && (elicitation.form !== undefined || Object.keys(elicitation).length === 0);
+}
+
+function clientCapabilities(call: ServerContext) {
   // The SDK's type for the envelope is empty, so say what we read from it.
-  const envelope = call.mcpReq.envelope as { "io.modelcontextprotocol/clientCapabilities"?: { extensions?: Record<string, unknown> } } | undefined;
-  return envelope?.["io.modelcontextprotocol/clientCapabilities"]?.extensions?.[TASKS_EXTENSION] !== undefined;
+  const envelope = call.mcpReq.envelope as { "io.modelcontextprotocol/clientCapabilities"?: { extensions?: Record<string, unknown>; elicitation?: Record<string, unknown> } } | undefined;
+  return envelope?.["io.modelcontextprotocol/clientCapabilities"];
 }
 
 const TaskParams = z.object({ taskId: z.string().min(1).max(200) });
@@ -39,20 +52,19 @@ export function attachTasks(server: McpServer, ctx: TenantContext, workflow: Rep
     answer("tasks/get", call, () => getReportTask(ctx, workflow, params.taskId)),
   );
 
-  // Cancelling is a request, not an order: the extension lets the work carry
-  // on. For now this only checks that the task is the caller's.
+  // Terminates the report's run, unless the report is already built or stopped.
   server.server.setRequestHandler("tasks/cancel", { params: TaskParams }, (params, call) =>
     answer("tasks/cancel", call, async () => {
-      await ownReport(ctx, params.taskId);
+      await cancelReportTask(ctx, workflow, params.taskId);
       return {};
     }),
   );
 
-  // No task asks for input yet, so no answer is expected, and the extension
-  // says to ignore answers nobody asked for.
+  // The user's answer to a task's question. The SDK takes inputResponses out
+  // of the params and hands them over, unchecked, on call.mcpReq.
   server.server.setRequestHandler("tasks/update", { params: TaskParams }, (params, call) =>
     answer("tasks/update", call, async () => {
-      await ownReport(ctx, params.taskId);
+      await answerReportTask(ctx, workflow, params.taskId, call.mcpReq.inputResponses);
       return {};
     }),
   );
@@ -70,6 +82,6 @@ async function answer<T>(method: string, call: ServerContext, work: () => Promis
   } catch (err) {
     if (err instanceof ProtocolError) throw err;
     logFailure(method, err);
-    throw new ProtocolError(ProtocolErrorCode.InternalError, "The task could not be read just now. Nothing was changed; try again in a few seconds.");
+    throw new ProtocolError(ProtocolErrorCode.InternalError, `${method} could not be finished just now. It is safe to send it again in a few seconds.`);
   }
 }

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { forTenant } from "../db/tenant";
 import { APPROVAL_EVENT, type ApprovalEvent } from "../reports/report";
 import type { ReportWorkflow } from "../reports/runs";
-import { findVisibleReport } from "../reports/store";
+import { findVisibleReport, isOpen } from "../reports/store";
 import { requiresRole, type TenantContext } from "../tenant";
 import { guardWrite, logFailure, toolError } from "./errors";
 
@@ -57,7 +57,7 @@ export function registerApproveReport(server: McpServer, ctx: TenantContext, wor
       if (row.status === "published") {
         return result(report_id, "already_published", `Report ${report_id} was already approved and published. Nothing was sent.`);
       }
-      if (row.status === "queued" || row.status === "running") {
+      if (isOpen(row)) {
         return toolError(`Report ${report_id} is still being built, so it can't be approved yet. Check with get_report_status in about 30 seconds, show the user the summary, then approve it.`);
       }
       if (row.status !== "awaiting_approval") {

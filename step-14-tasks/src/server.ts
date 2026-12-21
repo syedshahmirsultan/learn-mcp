@@ -125,6 +125,7 @@ export function createServer(ctx: TenantContext): McpServer {
   registerWidget(server, "orders-table", "Orders table", "Table of individual orders (date, customer, products, total) with Load more. Shown with list_orders: use it when the user wants to see or look up orders.");
   registerWidget(server, "sales-chart", "Sales chart", "Bar chart of revenue by month (trend) or by product or customer (ranking). Shown with get_sales_summary: use it when the user asks how sales are going or what sells best.");
   registerWidget(server, "order-form", "Order form", "Form to enter a new order (customer, products, quantities). Shown with open_order_form: use it when the user wants to place an order; it calls create_order on submit.");
+  registerWidget(server, "task-status", "Report status", "Progress of a yearly sales report while it is built, then the finished report. Shown with generate_sales_report, start_sales_report and get_report_status.");
 
   // Prompts: the user picks these, for example as a slash command.
   registerReviewSales(server, ctx);

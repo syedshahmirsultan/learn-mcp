@@ -1,8 +1,9 @@
 import { ProtocolError, ProtocolErrorCode, type CallToolResult } from "@modelcontextprotocol/server";
+import { z } from "zod";
 import { forTenant } from "../db/tenant";
-import { TOO_MANY_ORDERS } from "../reports/report";
-import { runIsDead, type ReportWorkflow } from "../reports/runs";
-import { failReport, findOwnReport, type ReportRow } from "../reports/store";
+import { TOO_MANY_ORDERS, yearsOf } from "../reports/report";
+import { runIsDead, sendSizeAnswer, stopRun, type ReportWorkflow } from "../reports/runs";
+import { cancelReport, failReport, findOwnReport, isOpen, type ReportRow } from "../reports/store";
 import { summarize, summaryLines } from "../reports/summary";
 import type { TenantContext } from "../tenant";
 
@@ -21,9 +22,11 @@ import type { TenantContext } from "../tenant";
  *
  *   the report                                   the task
  *   queued, running                              working
+ *   waiting for its starter to confirm the size  input_required, with the question
  *   built (approved or not, see below)           completed, with the report
  *   refused, or too many orders for one report   completed, with isError
  *   a step kept failing, or the run died         failed
+ *   cancelled                                    cancelled
  *
  * "failed" is only for work that BROKE. When the job ran and its answer is
  * no, the extension wants "completed" with an error result, as for any tool.
@@ -51,6 +54,8 @@ type TaskFields = {
 export type ReportTask = TaskFields &
   (
     | { status: "working" }
+    | { status: "input_required"; inputRequests: Record<string, object> }
+    | { status: "cancelled" }
     | { status: "completed"; result: CallToolResult }
     | { status: "failed"; error: { code: number; message: string } }
   );
@@ -67,29 +72,67 @@ export function taskFor(row: ReportRow): ReportTask {
   // Built. Checked first: whatever happens to the approval later, this task
   // has ended and keeps its result.
   if (row.report) {
-    return { ...fields, status: "completed", statusMessage: `The ${row.year} sales report is built.`, result: builtResult(row) };
+    return { ...fields, status: "completed", statusMessage: `The ${yearsOf(row)} sales report is built.`, result: builtResult(row) };
   }
   if (row.status === "queued" || row.status === "running") {
     return { ...fields, status: "working", statusMessage: progress(row) };
   }
+  if (row.status === "awaiting_confirmation") {
+    return { ...fields, status: "input_required", statusMessage: "Waiting for the user to confirm the size of the report.", inputRequests: { [SIZE_QUESTION]: sizeQuestion(row) } };
+  }
   const reason = row.error ?? "The report was stopped.";
+  if (row.status === "cancelled") return { ...fields, status: "cancelled", statusMessage: reason };
   if (row.status === "failed" && !reason.startsWith(TOO_MANY_ORDERS)) {
     return { ...fields, status: "failed", statusMessage: reason, error: { code: ProtocolErrorCode.InternalError, message: reason } };
   }
   return { ...fields, status: "completed", statusMessage: reason, result: { isError: true, content: [{ type: "text", text: reason }] } };
 }
 
+// The messages follow the run's steps: start, plan-pages, read-page-N, then
+// combine and save-report.
 function progress(row: ReportRow): string {
-  if (row.status === "queued") return `The ${row.year} sales report is starting.`;
-  if (row.pages_total === null) return "Counting the year's orders.";
+  if (row.status === "queued") return `The ${yearsOf(row)} sales report is starting.`;
+  if (row.pages_total === null) return "Counting the orders.";
+  if (row.pages_done >= row.pages_total) return `All ${row.pages_total} pages of orders read. Adding them up and saving the report.`;
   return `${row.pages_done} of ${row.pages_total} pages of orders read.`;
 }
+
+/**
+ * The one question a task can ask, by its key in inputRequests. A key is never
+ * used twice in one task, and a report asks at most once, so it can be fixed.
+ */
+export const SIZE_QUESTION = "confirm-size";
+
+/** A form (elicitation) that states the size and asks for a yes. */
+function sizeQuestion(row: ReportRow): object {
+  const years = (row.through_year ?? row.year) - row.year + 1;
+  return {
+    method: "elicitation/create",
+    params: {
+      mode: "form",
+      message: `This sales report covers ${years} years, ${yearsOf(row)}: ${(row.orders_total ?? 0).toLocaleString("en-US")} orders. A report this size can take several minutes. Do you want to build it?`,
+      requestedSchema: {
+        type: "object",
+        properties: {
+          confirm: { type: "boolean", title: "Build this report", description: "Yes builds the report. No cancels it.", default: false },
+        },
+        required: ["confirm"],
+      },
+    },
+  };
+}
+
+// The client's answer to a form. It comes from outside: check it.
+const FormAnswer = z.union([
+  z.object({ action: z.literal("accept"), content: z.object({ confirm: z.boolean() }) }),
+  z.object({ action: z.enum(["decline", "cancel"]) }),
+]);
 
 /** What generate_sales_report would have returned if the client had waited for it. */
 function builtResult(row: ReportRow): CallToolResult {
   const report = row.report!;
   const text = [
-    `Sales report ${row.report_id} for ${row.year} is built. A company admin has to approve it with approve_report before it is published; get_report_status shows whether that has happened. Show the user this summary before anyone approves it.`,
+    `Sales report ${row.report_id} for ${yearsOf(row)} is built. A company admin has to approve it with approve_report before it is published; get_report_status shows whether that has happened. Show the user this summary before anyone approves it.`,
     ...summaryLines(summarize(report)),
   ].join("\n");
   return { content: [{ type: "text", text }], structuredContent: { report_id: row.report_id, report } };
@@ -116,18 +159,65 @@ export async function ownReport(ctx: TenantContext, taskId: string): Promise<Rep
 /** tasks/get: the caller's task, after checking that a report still being built has a live run. */
 export async function getReportTask(ctx: TenantContext, workflow: ReportWorkflow, taskId: string): Promise<ReportTask> {
   const row = await ownReport(ctx, taskId);
-  const building = row.status === "queued" || row.status === "running";
-  if (!building || !(await runIsDead(workflow, row.report_id))) return taskFor(row);
+  if (!isOpen(row) || !(await runIsDead(workflow, row.report_id))) return taskFor(row);
 
   // The run has ended. It may have finished normally between our two reads, so
   // read the row again before calling it dead. If it really is, SAVE that: an
   // ended task must give the same answer every time.
   const latest = await forTenant(ctx, async (db) => {
     const now = await findOwnReport(db, ctx.orgId, ctx.userId, taskId);
-    if (now?.status !== "queued" && now?.status !== "running") return now;
+    if (!now || !isOpen(now)) return now;
     await failReport(db, ctx.orgId, taskId, "The report's background run stopped without finishing it. Start a new report to try again.");
     return findOwnReport(db, ctx.orgId, ctx.userId, taskId);
   });
   if (!latest) throw notFound();
   return taskFor(latest);
+}
+
+/**
+ * tasks/cancel: marks the caller's report cancelled, then terminates its run.
+ *
+ * The row comes first. From then on no step can change the report, so it can't
+ * finish behind the user's back even if the run lives a moment longer. A
+ * report that is already built stays built, and its run is left alone: it is
+ * waiting for an admin's approval, which isn't part of this task.
+ */
+export async function cancelReportTask(ctx: TenantContext, workflow: ReportWorkflow, taskId: string): Promise<void> {
+  const row = await ownReport(ctx, taskId);
+  // Already cancelled: try the run once more, in case it couldn't be stopped last time.
+  if (row.status !== "cancelled") {
+    const cancelled = await forTenant(ctx, (db) => cancelReport(db, ctx.orgId, taskId, "The user cancelled this report."));
+    if (!cancelled) return;
+  }
+  await stopRun(workflow, taskId);
+}
+
+/**
+ * tasks/update: passes the starter's answer about the size on to the waiting
+ * run. ownReport has checked that the caller is the person who started the
+ * report, in the same company, and src/index.ts that they are a member right
+ * now. The run checks all of it once more when it wakes up.
+ *
+ * Anything other than a clear yes means no: declining, closing the form, or
+ * sending it with "no". Answers to questions that aren't open are ignored, as
+ * the extension asks.
+ */
+export async function answerReportTask(
+  ctx: TenantContext,
+  workflow: ReportWorkflow,
+  taskId: string,
+  answers: Record<string, unknown> | undefined,
+): Promise<void> {
+  const row = await ownReport(ctx, taskId);
+  const answer = answers?.[SIZE_QUESTION];
+  if (row.status !== "awaiting_confirmation" || answer === undefined) return;
+  const parsed = FormAnswer.safeParse(answer);
+  if (!parsed.success) {
+    throw new ProtocolError(
+      ProtocolErrorCode.InvalidParams,
+      `The answer to "${SIZE_QUESTION}" must have an action, and when that is "accept", content with confirm set to true or false.`,
+    );
+  }
+  const confirmed = parsed.data.action === "accept" && parsed.data.content.confirm;
+  await sendSizeAnswer(workflow, taskId, { orgId: ctx.orgId, userId: ctx.userId, requestId: ctx.requestId, confirmed });
 }

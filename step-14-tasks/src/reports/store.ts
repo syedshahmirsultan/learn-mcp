@@ -17,10 +17,14 @@ export interface ReportRow {
   report_id: string;
   started_by: string;
   year: number;
-  status: "queued" | "running" | "awaiting_approval" | "published" | "refused" | "expired" | "failed";
+  /** The last year covered; null when it is only `year`. */
+  through_year: number | null;
+  status: "queued" | "running" | "awaiting_confirmation" | "awaiting_approval" | "published" | "refused" | "expired" | "failed" | "cancelled";
   current_step: string | null;
   pages_done: number;
   pages_total: number | null;
+  /** How many orders it covers; set when its starter is asked to confirm the size. */
+  orders_total: number | null;
   report: SalesReport | null;
   error: string | null;
   approved_by: string | null;
@@ -28,6 +32,10 @@ export interface ReportRow {
   updated_at: Date;
   published_at: Date | null;
 }
+
+/** Not built yet, and not stopped: its run still has work to do. */
+export const isOpen = (row: Pick<ReportRow, "status">): boolean =>
+  row.status === "queued" || row.status === "running" || row.status === "awaiting_confirmation";
 
 export async function findReport(db: Client, orgId: string, reportId: string): Promise<ReportRow | undefined> {
   const { rows } = await db.query<ReportRow>("SELECT * FROM sales_reports WHERE org_id = $1 AND report_id = $2", [orgId, reportId]);
@@ -39,11 +47,11 @@ export async function findReport(db: Client, orgId: string, reportId: string): P
  * adds it first), and returns the row as it now is. ON CONFLICT DO NOTHING
  * makes a second call find the first one's row instead of adding another.
  */
-export async function ensureReport(db: Client, orgId: string, reportId: string, userId: string, year: number): Promise<ReportRow> {
+export async function ensureReport(db: Client, orgId: string, reportId: string, userId: string, year: number, throughYear = year): Promise<ReportRow> {
   await db.query(
-    `INSERT INTO sales_reports (org_id, report_id, started_by, year) VALUES ($1, $2, $3, $4)
+    `INSERT INTO sales_reports (org_id, report_id, started_by, year, through_year) VALUES ($1, $2, $3, $4, NULLIF($5::int, $4::int))
      ON CONFLICT (org_id, report_id) DO NOTHING`,
-    [orgId, reportId, userId, year],
+    [orgId, reportId, userId, year, throughYear],
   );
   const row = await findReport(db, orgId, reportId);
   if (!row) throw new Error("sales_reports row missing right after it was added");
@@ -60,21 +68,21 @@ export async function markRunning(db: Client, orgId: string, reportId: string): 
 }
 
 /**
- * Where each page of the year's orders starts and ends, in order-ID order.
- * row_number() numbers the year's orders 0, 1, 2...; dividing by the page
+ * Where each page of the report's orders starts and ends, in order-ID order,
+ * and how many there are in it. row_number() numbers the orders 0, 1, 2...; dividing by the page
  * size gives each order its page. Order IDs only grow, so an order added
  * while the report runs comes after the last page and is left out: the
  * report covers the orders that existed when it was planned.
  */
-export async function planPages(db: Client, orgId: string, year: number, pageSize: number): Promise<Page[]> {
-  const { rows } = await db.query<{ first: number; last: number }>(
-    `SELECT min(order_id)::int AS first, max(order_id)::int AS last
+export async function planPages(db: Client, orgId: string, year: number, throughYear: number, pageSize: number): Promise<Page[]> {
+  const { rows } = await db.query<Page>(
+    `SELECT min(order_id)::int AS first, max(order_id)::int AS last, count(*)::int AS orders
        FROM (SELECT order_id, (row_number() OVER (ORDER BY order_id) - 1) / $3 AS page
                FROM orders
-              WHERE org_id = $1 AND order_date >= make_date($2, 1, 1) AND order_date < make_date($2 + 1, 1, 1)) numbered
+              WHERE org_id = $1 AND order_date >= make_date($2, 1, 1) AND order_date < make_date($4 + 1, 1, 1)) numbered
       GROUP BY page
       ORDER BY page`,
-    [orgId, year, pageSize],
+    [orgId, year, pageSize, throughYear],
   );
   return rows;
 }
@@ -88,10 +96,10 @@ export async function setPagesTotal(db: Client, orgId: string, reportId: string,
   );
 }
 
-// One page: this company's orders in the year whose ID is in the page's range.
+// One page: this company's orders in the report's years whose ID is in the page's range.
 const PAGE_WHERE = `
   WHERE o.org_id = $1
-    AND o.order_date >= make_date($2, 1, 1) AND o.order_date < make_date($2 + 1, 1, 1)
+    AND o.order_date >= make_date($2, 1, 1) AND o.order_date < make_date($5 + 1, 1, 1)
     AND o.order_id BETWEEN $3 AND $4`;
 
 // Whole cents, so pages add up exactly. unit_price has 2 decimals, so this is
@@ -99,8 +107,8 @@ const PAGE_WHERE = `
 const REVENUE_CENTS = "round(sum(i.quantity * i.unit_price) * 100)::float8 AS \"revenueCents\"";
 
 /** One page's totals by month, product and customer. Reads only. */
-export async function readPage(db: Client, orgId: string, year: number, page: Page): Promise<PageTotals> {
-  const args = [orgId, year, page.first, page.last];
+export async function readPage(db: Client, orgId: string, year: number, throughYear: number, page: Page): Promise<PageTotals> {
+  const args = [orgId, year, page.first, page.last, throughYear];
   const months = await db.query<PageTotals["months"][number]>(
     `SELECT to_char(o.order_date, 'YYYY-MM') AS month,
             count(DISTINCT o.order_id)::int AS orders,
@@ -160,6 +168,38 @@ export async function saveReport(db: Client, orgId: string, reportId: string, re
   );
 }
 
+/** running -> awaiting_confirmation: its starter has to confirm the size first. Asking again changes nothing. */
+export async function askToConfirm(db: Client, orgId: string, reportId: string, orders: number): Promise<void> {
+  await db.query(
+    `UPDATE sales_reports SET status = 'awaiting_confirmation', orders_total = $3, current_step = 'wait-for-confirmation', updated_at = now()
+      WHERE org_id = $1 AND report_id = $2 AND status = 'running'`,
+    [orgId, reportId, orders],
+  );
+}
+
+/** awaiting_confirmation -> running: the starter said yes. A second call changes nothing. */
+export async function resumeReport(db: Client, orgId: string, reportId: string): Promise<void> {
+  await db.query(
+    `UPDATE sales_reports SET status = 'running', updated_at = now()
+      WHERE org_id = $1 AND report_id = $2 AND status = 'awaiting_confirmation'`,
+    [orgId, reportId],
+  );
+}
+
+/**
+ * Cancels a report that isn't built yet, and says whether it did. A report
+ * already built or stopped keeps its ending. Once it is cancelled no step of
+ * its run can change it: each one's WHERE asks for an earlier status.
+ */
+export async function cancelReport(db: Client, orgId: string, reportId: string, reason: string): Promise<boolean> {
+  const { rowCount } = await db.query(
+    `UPDATE sales_reports SET status = 'cancelled', error = $3, updated_at = now()
+      WHERE org_id = $1 AND report_id = $2 AND status IN ('queued', 'running', 'awaiting_confirmation')`,
+    [orgId, reportId, reason],
+  );
+  return rowCount === 1;
+}
+
 /** Stops a report that someone lost the right to. A report already stopped or finished keeps its first ending. */
 export async function refuseReport(db: Client, orgId: string, reportId: string, reason: string): Promise<void> {
   await db.query(
@@ -173,7 +213,7 @@ export async function refuseReport(db: Client, orgId: string, reportId: string, 
 export async function failReport(db: Client, orgId: string, reportId: string, reason: string): Promise<void> {
   await db.query(
     `UPDATE sales_reports SET status = 'failed', error = $3, updated_at = now()
-      WHERE org_id = $1 AND report_id = $2 AND status IN ('queued', 'running', 'awaiting_approval')`,
+      WHERE org_id = $1 AND report_id = $2 AND status IN ('queued', 'running', 'awaiting_confirmation', 'awaiting_approval')`,
     [orgId, reportId, reason],
   );
 }
@@ -200,7 +240,7 @@ export async function expireReport(db: Client, orgId: string, reportId: string, 
 // --- For the tools (start_sales_report, get_report_status) ----------------
 
 /**
- * Starts a report for this user and year, or finds the one already being
+ * Starts a report for this user and these years, or finds the one already being
  * worked on. The advisory lock (per company and user) makes two calls at once
  * take turns, so the second finds the first one's report instead of adding
  * another. The lock ends with the transaction.
@@ -210,18 +250,20 @@ export async function startOrFindReport(
   orgId: string,
   userId: string,
   year: number,
+  throughYear = year,
 ): Promise<{ row: ReportRow; isNew: boolean }> {
   await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 13))", [`${orgId}:${userId}`]);
   const open = await db.query<ReportRow>(
     `SELECT * FROM sales_reports
-      WHERE org_id = $1 AND started_by = $2 AND year = $3 AND status IN ('queued', 'running')
+      WHERE org_id = $1 AND started_by = $2 AND year = $3 AND COALESCE(through_year, year) = $4
+        AND status IN ('queued', 'running', 'awaiting_confirmation')
       ORDER BY created_at DESC LIMIT 1`,
-    [orgId, userId, year],
+    [orgId, userId, year, throughYear],
   );
   if (open.rows[0]) return { row: open.rows[0], isNew: false };
   const { rows } = await db.query<ReportRow>(
-    "INSERT INTO sales_reports (org_id, report_id, started_by, year) VALUES ($1, gen_random_uuid(), $2, $3) RETURNING *",
-    [orgId, userId, year],
+    "INSERT INTO sales_reports (org_id, report_id, started_by, year, through_year) VALUES ($1, gen_random_uuid(), $2, $3, NULLIF($4::int, $3::int)) RETURNING *",
+    [orgId, userId, year, throughYear],
   );
   return { row: rows[0], isNew: true };
 }

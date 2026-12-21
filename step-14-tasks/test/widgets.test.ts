@@ -30,6 +30,9 @@ const WIDGETS = [
   { tool: "list_orders", name: "orders-table" },
   { tool: "get_sales_summary", name: "sales-chart" },
   { tool: "open_order_form", name: "order-form" },
+  { tool: "generate_sales_report", name: "task-status" },
+  { tool: "start_sales_report", name: "task-status" },
+  { tool: "get_report_status", name: "task-status" },
 ];
 
 describe("tools link to their widgets (MCP Apps)", () => {

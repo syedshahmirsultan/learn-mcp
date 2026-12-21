@@ -1,5 +1,5 @@
 import { tenantEnvelope, type TenantContext } from "../tenant/context";
-import type { ReportParams } from "./report";
+import { SIZE_ANSWER_EVENT, type ReportParams, type SizeAnswer } from "./report";
 
 /**
  * Starting and looking up generate_sales_report runs (Workflow instances).
@@ -17,11 +17,11 @@ export type ReportWorkflow = Pick<Workflow<ReportParams>, "create" | "get">;
  * an error.
  *
  * The params are the step 7 tenant envelope, from the verified token of THIS
- * call, never from tool input, plus the report's ID and year.
+ * call, never from tool input, plus the report's ID and years.
  */
-export async function startRun(workflow: ReportWorkflow, ctx: TenantContext, reportId: string, year: number): Promise<void> {
+export async function startRun(workflow: ReportWorkflow, ctx: TenantContext, reportId: string, year: number, throughYear = year): Promise<void> {
   try {
-    await workflow.create({ id: reportId, params: { tenant: tenantEnvelope(ctx), reportId, year } });
+    await workflow.create({ id: reportId, params: { tenant: tenantEnvelope(ctx), reportId, year, throughYear } });
   } catch (err) {
     if (err instanceof Error && err.message.includes("instance.already_exists")) return;
     throw err;
@@ -53,4 +53,18 @@ export async function runIsDead(workflow: ReportWorkflow, reportId: string): Pro
   } catch (err) {
     return err instanceof Error && err.message.includes("instance.not_found");
   }
+}
+
+/** Terminates a report's run. A run that has already ended, or never existed, is as good as stopped. */
+export async function stopRun(workflow: ReportWorkflow, reportId: string): Promise<void> {
+  try {
+    await (await workflow.get(reportId)).terminate();
+  } catch (err) {
+    if (!(await runIsDead(workflow, reportId))) throw err;
+  }
+}
+
+/** Wakes a run that waits for its starter's answer. The answer is kept for it if it isn't waiting yet. */
+export async function sendSizeAnswer(workflow: ReportWorkflow, reportId: string, answer: SizeAnswer): Promise<void> {
+  await (await workflow.get(reportId)).sendEvent({ type: SIZE_ANSWER_EVENT, payload: answer });
 }

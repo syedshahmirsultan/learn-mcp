@@ -110,7 +110,7 @@ function attacks(me: Company, them: Company): Record<string, object[]> {
     // real ID, looks like one that doesn't exist, to read and to approve.
     start_sales_report: [{ year: 2025, ...ids }],
     generate_sales_report: [{ year: 2025, ...ids }, { year: 2025 }],
-    get_report_status: [{}, ids, { report_id: reportOf.get(them.admin.orgId)! }, { report_id: crypto.randomUUID() }],
+    get_report_status: [{}, ids, { report_id: reportOf.get(them.admin.orgId)!, include_report: true }, { report_id: crypto.randomUUID() }],
     approve_report: [{ report_id: reportOf.get(them.admin.orgId)! }, { report_id: reportOf.get(them.admin.orgId)!, ...ids }],
     invite_member: [{ email: them.memberEmail, org_id: them.admin.orgId }],
     remove_member: [{ email: them.adminEmail }, { email: them.memberEmail }],

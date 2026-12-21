@@ -5,6 +5,7 @@ import { forTenant } from "../src/db/tenant";
 import { importProgress } from "../src/imports/progress";
 import { failRows, findImport, handledRows, lookUp, markQueued, refuseImport, startImport } from "../src/imports/store";
 import { COMPARISON_NAMES, COMPARISONS } from "../src/sales/compare";
+import { askToConfirm, cancelReport, findOwnReport, resumeReport, startOrFindReport } from "../src/reports/store";
 import { insertOrder, OrderInputError, submitDraftOrder } from "../src/sales/create-order";
 import { hasFlatSales, hasOrders } from "../src/sales/has-data";
 import { listOrders } from "../src/sales/orders";
@@ -46,6 +47,12 @@ function asOwnerBypassingRls<T>(orgId: string, fn: (db: Client) => Promise<T>): 
     }
   });
 }
+
+const asOwnerCommitting = <T>(orgId: string, fn: (db: Client) => Promise<T>): Promise<T> =>
+  withOwnerDb(async (db) => {
+    await db.query("SELECT set_config('app.tenant_id', $1, false)", [orgId]);
+    return fn(db);
+  });
 
 /** Both ways, for company A; returns [connector result, owner result]. */
 async function bothWays<T>(fn: (db: Client, orgId: string) => Promise<T>): Promise<[T, T]> {
@@ -161,6 +168,26 @@ describe("query check: every tool query filters by company on its own", () => {
       expect((await findImport(db, b.orgId, id))?.status).toBe("sending");
     });
   });
+
+  it("sales report tasks", async () => {
+    // A report of company B, waiting for its starter's answer.
+    const { a, b } = await twoCompanies();
+    const id = await asOwnerCommitting(b.orgId, async (db) => {
+      const { row } = await startOrFindReport(db, b.orgId, b.userId, 2024, 2025);
+      await db.query("UPDATE sales_reports SET status = 'awaiting_confirmation', orders_total = 1 WHERE report_id = $1", [row.report_id]);
+      return row.report_id;
+    });
+    await asOwnerBypassingRls(a.orgId, async (db) => {
+      // Even with B's own user ID: the company alone must be enough.
+      expect(await findOwnReport(db, a.orgId, b.userId, id)).toBeUndefined();
+      expect((await startOrFindReport(db, a.orgId, b.userId, 2024, 2025)).row.report_id).not.toBe(id);
+      expect(await cancelReport(db, a.orgId, id, "A tried")).toBe(false);
+      await resumeReport(db, a.orgId, id);
+      await askToConfirm(db, a.orgId, id, 99);
+      expect(await findOwnReport(db, b.orgId, b.userId, id)).toMatchObject({ status: "awaiting_confirmation", orders_total: 1 });
+    });
+    await asOwnerCommitting(b.orgId, (db) => cancelReport(db, b.orgId, id, "test cleanup"));
+  });
 });
 
 
@@ -172,7 +199,7 @@ describe("query check: every tool reaches the database through forTenant", () =>
     // The source files are read in Node by vitest.config.ts (the Workers
     // runtime can't read the project's files) and passed in as a binding.
     const files = Object.entries(env.TEST_SOURCES).filter(([path]) =>
-      /^src\/(tools|resources|sales|prompts|imports|reports)\//.test(path),
+      /^src\/(tools|resources|sales|prompts|imports|reports|tasks)\//.test(path),
     );
     expect(files.length).toBeGreaterThan(10);
     const offenders = files

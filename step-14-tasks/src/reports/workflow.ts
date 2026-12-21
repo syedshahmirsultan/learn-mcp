@@ -3,8 +3,10 @@ import type { Client } from "pg";
 import { roleInCompany } from "../auth/create-auth";
 import { forTenant, lookupPlacement } from "../db/tenant";
 import type { TenantEnvelope } from "../tenant/context";
-import { ApprovalEvent, APPROVAL_EVENT, combine, ReportParams, TOO_MANY_ORDERS, type Page, type PageTotals } from "./report";
+import { ApprovalEvent, APPROVAL_EVENT, combine, ReportParams, SIZE_ANSWER_EVENT, SizeAnswer, TOO_MANY_ORDERS, type Page, type PageTotals } from "./report";
 import {
+  askToConfirm,
+  cancelReport,
   ensureReport,
   expireReport,
   failReport,
@@ -14,6 +16,7 @@ import {
   readPage,
   recordPageDone,
   refuseReport,
+  resumeReport,
   saveReport,
   setPagesTotal,
 } from "./store";
@@ -43,6 +46,15 @@ import {
  * tenant router, so a company on a dedicated database is read there. The
  * starter's membership is looked up again when the run begins, not trusted
  * from the call that started it.
+ *
+ * CONFIRMATION: a report over more than one year first waits, in the same way
+ * as for the approval below, for the person who started it to confirm its size
+ * (step 14: the task is input_required, and tasks/update sends the answer).
+ * When the answer arrives, the run checks again that it came from the starter
+ * and that they are still a member. Anything but a valid yes cancels it.
+ *
+ * CANCELLING: tasks/cancel marks the row cancelled, then terminates this
+ * instance, so run() may stop for good between any two lines.
  *
  * APPROVAL: after save-report the run WAITS (step.waitForEvent) for a
  * company admin to approve the report with approve_report, for up to
@@ -75,8 +87,11 @@ export const MAX_PAGES = 200;
  */
 export const APPROVAL_TIMEOUT = "7 days";
 
+/** How long the question about the size waits: the user is there, but may have stepped away. */
+export const CONFIRMATION_TIMEOUT = "24 hours";
+
 /** What the instance returns when it ends without an error (its status().output). */
-export type ReportRunOutput = { reportId: string; status: "published" | "refused" | "expired" | "failed"; reason?: string };
+export type ReportRunOutput = { reportId: string; status: "published" | "refused" | "expired" | "failed" | "cancelled"; reason?: string };
 
 export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
   async run(event: WorkflowEvent<ReportParams>, step: WorkflowStep): Promise<ReportRunOutput> {
@@ -87,7 +102,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
       console.error("sales report: params are not the expected shape", { at: parsed.error.issues.map((i) => i.path.join(".")) });
       throw new Error("The report's params are not the expected shape.");
     }
-    const { tenant, reportId, year, pageSize } = parsed.data;
+    const { tenant, reportId, year, throughYear = year, pageSize } = parsed.data;
     const inCompany = <T>(fn: (db: Client) => Promise<T>) => inTenant(tenant, fn);
 
     // The step that is running, for the failure record. Set in the same
@@ -101,11 +116,11 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
       const refusal = await step.do("start", DATABASE_STEP, async () => {
         const role = await roleInCompany(this.env.AUTH_DB, tenant.userId, tenant.orgId);
         return inCompany(async (db) => {
-          const row = await ensureReport(db, tenant.orgId, reportId, tenant.userId, year);
-          // Not this user's report (or not this year): stop, and leave the row
+          const row = await ensureReport(db, tenant.orgId, reportId, tenant.userId, year, throughYear);
+          // Not this user's report (or not these years): stop, and leave the row
           // alone. It is someone else's, and this run has no say over it.
-          if (row.started_by !== tenant.userId || row.year !== year) {
-            return "This report belongs to someone else, or to another year, so the run was stopped.";
+          if (row.started_by !== tenant.userId || row.year !== year || (row.through_year ?? row.year) !== throughYear) {
+            return "This report belongs to someone else, or to other years, so the run was stopped.";
           }
           if (role === null) {
             const reason = "The person who started this report is no longer a member of the company, so it was stopped.";
@@ -121,7 +136,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
         return { reportId, status: "refused", reason: refusal };
       }
 
-      // 2. plan-pages: where each page of the year's orders starts and ends.
+      // 2. plan-pages: where each page of the report's orders starts and ends.
       //    IDEMPOTENT: the same query gives the same ranges (new orders get
       //    higher IDs, after the last page), and setPagesTotal sets a fixed
       //    number. Once it has finished, its SAVED ranges are used, never a
@@ -129,7 +144,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
       current = "plan-pages";
       const pages: Page[] | null = await step.do("plan-pages", DATABASE_STEP, () =>
         inCompany(async (db) => {
-          const planned = await planPages(db, tenant.orgId, year, pageSize);
+          const planned = await planPages(db, tenant.orgId, year, throughYear, pageSize);
           if (planned.length > MAX_PAGES) {
             await failReport(db, tenant.orgId, reportId, `${TOO_MANY_ORDERS} ${MAX_PAGES * pageSize} orders, more than one report can read.`);
             return null;
@@ -139,6 +154,51 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
         }),
       );
       if (pages === null) return { reportId, status: "failed", reason: "too many orders" };
+
+      // 2b. More than one year: ask the starter to confirm the size, and wait.
+      if (throughYear > year) {
+        //   ask-to-confirm. IDEMPOTENT: askToConfirm only changes a report
+        //   that is running, and sets the same count from the SAVED pages.
+        current = "ask-to-confirm";
+        const orders = pages.reduce((sum, p) => sum + p.orders, 0);
+        await step.do("ask-to-confirm", DATABASE_STEP, () => inCompany((db) => askToConfirm(db, tenant.orgId, reportId, orders)));
+
+        current = "wait-for-confirmation";
+        let answer: WorkflowStepEvent<SizeAnswer> | null = null;
+        try {
+          answer = await step.waitForEvent<SizeAnswer>("wait-for-confirmation", { type: SIZE_ANSWER_EVENT, timeout: CONFIRMATION_TIMEOUT });
+        } catch {
+          // Only a timeout lands here: nobody answered.
+        }
+
+        //   check-answer: was it the starter who answered, and are they STILL a
+        //   member? The answer may come a day later. IDEMPOTENT: the role check
+        //   only reads, and both writes only change a report still waiting.
+        current = "check-answer";
+        const cancelled = await step.do("check-answer", DATABASE_STEP, async () => {
+          const given = SizeAnswer.safeParse(answer?.payload);
+          const role = await roleInCompany(this.env.AUTH_DB, tenant.userId, tenant.orgId);
+          const reason =
+            role === null
+              ? "The person who started this report was removed from the company while it waited for their answer, so it was cancelled."
+              : answer === null
+                ? `Nobody confirmed the size of this report within ${CONFIRMATION_TIMEOUT}, so it was cancelled. Start it again if it is still needed.`
+                : !given.success || given.data.orgId !== tenant.orgId || given.data.userId !== tenant.userId
+                  ? "The answer did not come from the person who started this report, so it was cancelled."
+                  : !given.data.confirmed
+                    ? "The user chose not to build this report, so it was cancelled."
+                    : null;
+          await inCompany(async (db) => {
+            if (reason) await cancelReport(db, tenant.orgId, reportId, reason);
+            else await resumeReport(db, tenant.orgId, reportId);
+          });
+          return reason;
+        });
+        if (cancelled) {
+          console.warn("sales report cancelled", { ...tenant, reportId, reason: cancelled });
+          return { reportId, status: "cancelled", reason: cancelled };
+        }
+      }
 
       // 3. read-page-1 ... read-page-N: one page's totals each. A failed page
       //    is retried on its own; the pages before it keep their saved totals.
@@ -150,7 +210,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
         totals.push(
           await step.do(current, DATABASE_STEP, () =>
             inCompany(async (db) => {
-              const pageTotals = await readPage(db, tenant.orgId, year, page);
+              const pageTotals = await readPage(db, tenant.orgId, year, throughYear, page);
               await recordPageDone(db, tenant.orgId, reportId, i + 1);
               return pageTotals;
             }),
@@ -163,7 +223,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
       //    broken by name, so it gives the same report every time. Its result
       //    is saved too, so save-report never has to add up again.
       current = "combine";
-      const report = await step.do("combine", async () => combine(year, totals));
+      const report = await step.do("combine", async () => combine(year, totals, throughYear));
 
       // 5. save-report: the report into sales_reports, ready for approval.
       //    IDEMPOTENT: the UPDATE only matches a report that is still running,
