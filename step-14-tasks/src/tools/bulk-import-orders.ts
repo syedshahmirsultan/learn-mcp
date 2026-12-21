@@ -1,0 +1,131 @@
+import type { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
+import { forTenant } from "../db/tenant";
+import { CsvError, fileHash, MAX_BYTES, MAX_ROWS, parseOrdersCsv, type CsvRow } from "../imports/csv";
+import { IMPORT_ROLE, sendRows, type ImportQueue } from "../imports/queue";
+import { markQueued, startImport } from "../imports/store";
+import { requiresRole, type TenantContext } from "../tenant";
+import { guardWrite, logFailure, toolError } from "./errors";
+
+const Output = z.object({
+  import_id: z.string().describe("The import's ID. get_import_status takes it."),
+  total_rows: z.number().int().describe("Rows handed over for importing. Not a count of orders saved."),
+  already_started: z.boolean().describe("true when this exact file was imported before: this is that import, and nothing was sent again."),
+});
+
+/**
+ * Admin-only: starts a bulk import of past orders.
+ *
+ * 1. Check the file: size, header, quoting (src/imports/csv.ts).
+ * 2. Record the import in Neon, for the caller's company.
+ * 3. Put the rows on the queue, 50 to a message, and mark the import queued.
+ * 4. Answer with the import ID. The orders are saved later, by the Worker's
+ *    queue consumer.
+ *
+ * The import is recorded BEFORE anything is sent, so the consumer can always
+ * find the import a message belongs to. If sending fails in between, the
+ * import stays "sending", and calling again with the same file sends the rows
+ * again for the SAME import.
+ *
+ * Admins only, because an import can set the prices of past orders, which
+ * create_order never allows.
+ */
+export function registerBulkImportOrders(server: McpServer, ctx: TenantContext, queue: ImportQueue): void {
+  server.registerTool(
+    "bulk_import_orders",
+    {
+      title: "Import orders from CSV",
+      description:
+        "Start importing PAST orders from CSV text into the user's company, in the background. Only company admins may do this; for anyone else it returns a 403 Forbidden error. " +
+        "Each CSV row becomes one order with one product. It returns an import ID straight away, BEFORE the orders are saved: tell the user the import has started, not that it is done, and use get_import_status to see how it went. " +
+        "Rows with mistakes (an unknown customer or product, a bad date) fail on their own and don't stop the others. " +
+        `At most ${MAX_ROWS} rows and ${MAX_BYTES / 1000} KB per call; split a bigger file. ` +
+        "Only call this when the user has given the CSV and clearly asked to import it. Pass their text exactly as given: never invent, correct or leave out rows. " +
+        "The same file is never imported twice, so if a call fails it is safe to call again with the same text. For one new order, use create_order.",
+      inputSchema: z.strictObject({
+        csv: z
+          .string({ error: "csv must be the CSV file's text." })
+          .min(1, { error: "csv can't be empty." })
+          // A first, cheap limit. The exact one, in bytes, is in parseOrdersCsv.
+          .max(MAX_BYTES, { error: `csv can be at most ${MAX_BYTES} characters. Split the file into smaller ones, each with the header row.` })
+          .describe(
+            "The CSV text, starting with a header row. Columns, in any order: order_date (YYYY-MM-DD), customer_email, product (exact name), quantity, and optionally unit_price (the price paid; the current list price if empty). " +
+              'Example: order_date,customer_email,product,quantity,unit_price\\n2025-11-03,ayesha@khanstationers.pk,"Green Tea (100 bags)",3,680',
+          ),
+      }),
+      outputSchema: Output,
+      // It writes (not read-only), but only ADDS orders (not destructive).
+      // The same file again changes nothing more (idempotent). It touches only
+      // this server's own queue and database (not open-world).
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    guardWrite(ctx, "bulk_import_orders", "get_import_status", async ({ csv }) => {
+      const forbidden = requiresRole(ctx, IMPORT_ROLE);
+      if (forbidden) return toolError(forbidden);
+
+      let rows: CsvRow[];
+      try {
+        rows = parseOrdersCsv(csv);
+      } catch (err) {
+        if (err instanceof CsvError) return toolError(`${err.message} Nothing was imported.`);
+        throw err;
+      }
+
+      let started: Awaited<ReturnType<typeof startImport>>;
+      try {
+        const hash = await fileHash(csv);
+        started = await forTenant(ctx, (db) => startImport(db, ctx.orgId, { userId: ctx.userId, fileHash: hash, totalRows: rows.length }));
+      } catch (err) {
+        logFailure("bulk_import_orders", err);
+        return toolError(
+          "bulk_import_orders could not reach the database just now, so no rows were sent for importing. Wait a moment and call it again with exactly the same CSV: it is safe, the same file is never imported twice. If it keeps failing, tell the user the sales service is unavailable.",
+        );
+      }
+
+      const { record, isNew } = started;
+      if (!isNew) {
+        if (record.created_by !== ctx.userId) {
+          return toolError("A colleague in this company has already started importing exactly this file, so nothing was sent again. Ask the user to check with their colleagues before importing a changed copy.");
+        }
+        if (record.status === "refused") {
+          return toolError(
+            "This exact file was imported before and that import was stopped part-way, so nothing was sent again. Some of its orders may already be saved: check with get_import_status, then import a file with only the missing rows.",
+          );
+        }
+        if (record.status === "queued") {
+          return result(record.import_id, record.total_rows, true, `This exact file was already imported, as import ${record.import_id} (${count(record.total_rows)}). Nothing was sent again. get_import_status shows how it went.`);
+        }
+        // "sending": an earlier call was cut off, so send the rows (again).
+      }
+
+      try {
+        await sendRows(queue, ctx, record.import_id, rows);
+      } catch (err) {
+        logFailure("bulk_import_orders", err);
+        return toolError(
+          `Import ${record.import_id} was recorded, but its rows could not all be sent for importing. Wait a moment and call bulk_import_orders again with exactly the same CSV: it continues the same import, and no order is recorded twice. If it keeps failing, tell the user the import service is unavailable.`,
+        );
+      }
+
+      // The rows are on the queue, so from here on this is a success. If this
+      // update fails, the import only looks unsent, and sending again is harmless.
+      try {
+        await forTenant(ctx, (db) => markQueued(db, ctx.orgId, record.import_id));
+      } catch (err) {
+        logFailure("bulk_import_orders", err);
+      }
+      return result(
+        record.import_id,
+        rows.length,
+        false,
+        `Started import ${record.import_id}: ${count(rows.length)} handed over for importing in the background. The orders are NOT saved yet, and rows with mistakes will fail. Check with get_import_status in about a minute.`,
+      );
+    }),
+  );
+}
+
+const count = (rows: number) => `${rows} row${rows === 1 ? "" : "s"}`;
+
+function result(import_id: string, total_rows: number, already_started: boolean, text: string) {
+  return { content: [{ type: "text" as const, text }], structuredContent: { import_id, total_rows, already_started } };
+}
