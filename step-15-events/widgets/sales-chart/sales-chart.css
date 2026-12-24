@@ -1,0 +1,3 @@
+.chart { padding: 4px 2px 8px; }
+.chart-title { margin: 0; font-weight: var(--font-weight-semibold, 600); }
+.chart-sub { margin: 2px 0 10px; }

@@ -1,0 +1,14 @@
+-- 0009_tenants_no_truncate.sql
+--
+-- TRUNCATE ignores row-level security, so no role may TRUNCATE a company
+-- table (migration 0007). 0007 also ran
+--   ALTER DEFAULT PRIVILEGES IN SCHEMA public, staging REVOKE TRUNCATE ON TABLES FROM CURRENT_USER;
+-- hoping to cover tables made later, but PostgreSQL ignores that: defaults
+-- set IN SCHEMA can only ADD privileges, never take away the ones a table's
+-- owner gets by default. So 0008's tenants table came with TRUNCATE for its
+-- owner, and test/leak-gaps.test.ts caught it.
+--
+-- The rule from now on: a migration that creates a table revokes TRUNCATE on
+-- it itself. (0008 is already applied on some branches and can't be edited,
+-- so the fix is this new file.)
+REVOKE TRUNCATE ON tenants FROM CURRENT_USER;
