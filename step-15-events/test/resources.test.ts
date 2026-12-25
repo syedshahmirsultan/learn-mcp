@@ -15,6 +15,7 @@ describe("sales://schema resource", () => {
       expect.objectContaining({ uri: "ui://stockroom/order-form.html", mimeType: "text/html;profile=mcp-app" }),
       expect.objectContaining({ uri: "ui://stockroom/task-status.html", mimeType: "text/html;profile=mcp-app" }),
       expect.objectContaining({ uri: "skill://stockroom/monthly-sales-review/SKILL.md", mimeType: "text/markdown" }),
+      expect.objectContaining({ uri: "skill://stockroom/sales-event-follow-up/SKILL.md", mimeType: "text/markdown" }),
     ]);
 
     const read = await rpc(2, "resources/read", { uri: "sales://schema" }, "sales://schema");

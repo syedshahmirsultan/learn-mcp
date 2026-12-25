@@ -30,6 +30,8 @@ export default defineConfig({
 		// "deleted" or "renamed" entry, because the stored data goes with it.
 		exports: {
 			UserState: exports.durableObject({ storage: "sqlite" }),
+			// One object per company: its webhook subscriptions (src/state/company-events.ts).
+			CompanyEvents: exports.durableObject({ storage: "sqlite" }),
 				// The sales report Workflow (src/reports/workflow.ts). `name` is the
 				// Workflow's identity on the account: its instances and their saved
 				// steps belong to it. The step number keeps step 16, which copies this
@@ -74,6 +76,30 @@ export default defineConfig({
 				retryDelay: 600,
 				maxConcurrency: 1,
 			}),
+			// The events queue: from the outbox to the subscribers' webhooks
+			// (src/events/consumer.ts).
+			triggers.queue({
+				name: "learn-mcp-step-15-events",
+				// The messages of a batch run side by side, each with its own database
+				// connection and webhook request.
+				maxBatchSize: 5,
+				// An alert should be quick: wait 1 second for a batch to fill, not 5.
+				maxBatchTimeout: 1,
+				// Five tries in all. The handler picks the delays: 30 s, then 1, 2 and 4 minutes.
+				maxRetries: 4,
+				maxConcurrency: 5,
+				deadLetterQueue: "learn-mcp-step-15-events-dlq",
+			}),
+			// Messages that broke on every try. A publish message starts again, a
+			// delivery is given up on. Retried like the import dead letters above.
+			triggers.queue({
+				name: "learn-mcp-step-15-events-dlq",
+				maxBatchSize: 5,
+				maxBatchTimeout: 5,
+				maxRetries: 100,
+				retryDelay: 600,
+				maxConcurrency: 1,
+			}),
 		],
 		env: {
 			// This Worker's public origin: Better Auth builds its issuer, discovery
@@ -108,6 +134,16 @@ export default defineConfig({
 			USER_STATE: bindings.durableObject({
 				worker: "learn-mcp-step-15",
 				exportName: "UserState",
+			}),
+			// One CompanyEvents object per company. Only src/state/index.ts uses it.
+			COMPANY_EVENTS: bindings.durableObject({
+				worker: "learn-mcp-step-15",
+				exportName: "CompanyEvents",
+			}),
+			// The producer side of the events queue. A message only says "look in this
+			// company's outbox" or "send this event to that subscription".
+			EVENT_DELIVERIES: bindings.queue({
+				name: "learn-mcp-step-15-events",
 			}),
 			// The PRODUCER side of the import queue: bulk_import_orders sends batches
 			// of CSV rows here with env.ORDER_IMPORTS.sendBatch(). The same Worker

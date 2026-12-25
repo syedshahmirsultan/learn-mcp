@@ -1,5 +1,7 @@
 import type { Client } from "pg";
 import { lastOrderNumber } from "../sales/create-order";
+import { recordThresholdReached } from "../events/sales-events";
+import type { TenantEnvelope } from "../tenant/context";
 import type { ValidRow } from "./rows";
 
 /**
@@ -93,14 +95,19 @@ export async function lookUp(db: Client, orgId: string, rows: ValidRow[]): Promi
  * Runs inside the caller's transaction, so a row's order and its record are
  * saved together or not at all. Call lockOrders first: it keeps two
  * transactions from picking the same order numbers.
+ *
+ * No order.created here: a file of 500 rows would send 500 alerts. The orders
+ * do count towards the monthly target, so sales.threshold_reached is recorded
+ * if they reach it.
  */
 export async function saveOrders(
   db: Client,
-  orgId: string,
+  tenant: TenantEnvelope,
   importId: string,
   orders: { row: ValidRow; customerId: number; productId: number }[],
 ): Promise<void> {
   if (orders.length === 0) return;
+  const { orgId } = tenant;
   const last = await lastOrderNumber(db, orgId);
   const orderNos = orders.map((_, i) => `SO-${last + 1 + i}`);
   const inserted = await db.query<{ order_id: number; order_no: string }>(
@@ -128,6 +135,7 @@ export async function saveOrders(
      SELECT $1, $2, w.row_number, w.order_id FROM unnest($3::int[], $4::int[]) AS w(row_number, order_id)`,
     [orgId, importId, orders.map((o) => o.row.row), orderIds],
   );
+  await recordThresholdReached(db, tenant, orderIds);
 }
 
 /** Records rows that failed, each with its reason. A row that already has a result keeps it. */

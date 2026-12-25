@@ -1,8 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { TenantContext } from "../tenant";
+import { tenantEnvelope, type TenantContext } from "../tenant";
 import { forTenant } from "../db/tenant";
 import { markdownTable } from "../sales/format";
+import { publishAfter, type EventQueue } from "../events/queue";
 import { duplicateProduct, insertOrder, orderDateProblem, OrderInputError, todayUtc, type CreatedOrder } from "../sales/create-order";
 import { guardWrite, toolError } from "./errors";
 
@@ -59,7 +60,7 @@ export function orderResult(order: CreatedOrder, note = "") {
  * single transaction (src/sales/create-order.ts). Each line's unit_price is
  * copied from the product's current list price.
  */
-export function registerCreateOrder(server: McpServer, ctx: TenantContext): void {
+export function registerCreateOrder(server: McpServer, ctx: TenantContext, events: EventQueue): void {
   server.registerTool(
     "create_order",
     {
@@ -97,7 +98,8 @@ export function registerCreateOrder(server: McpServer, ctx: TenantContext): void
 
       let order;
       try {
-        order = await forTenant(ctx, (db) => insertOrder(db, ctx.orgId, { customerEmail, items, orderDate: date }));
+        const tenant = tenantEnvelope(ctx);
+        order = await publishAfter(tenant, events, () => forTenant(ctx, (db) => insertOrder(db, tenant, { customerEmail, items, orderDate: date })));
       } catch (err) {
         // A problem the user can fix: the transaction rolled back, nothing was saved.
         if (err instanceof OrderInputError) return toolError(`${err.message} Nothing was saved.`);

@@ -1,7 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { TenantContext } from "../tenant";
+import { tenantEnvelope, type TenantContext } from "../tenant";
 import { forTenant } from "../db/tenant";
+import { publishAfter, type EventQueue } from "../events/queue";
 import { orderDateProblem, OrderInputError, submitDraftOrder, todayUtc } from "../sales/create-order";
 import { userState } from "../state";
 import { CreateOrderOutput, orderResult } from "./create-order";
@@ -22,7 +23,7 @@ import { guardWrite, logFailure, toolError } from "./errors";
  * is saved. Submitting again is safe: the order carries the draft's ID, and
  * Neon allows one order per ID, so the saved order comes back instead.
  */
-export function registerSubmitDraft(server: McpServer, ctx: TenantContext): void {
+export function registerSubmitDraft(server: McpServer, ctx: TenantContext, events: EventQueue): void {
   server.registerTool(
     "submit_draft",
     {
@@ -61,7 +62,9 @@ export function registerSubmitDraft(server: McpServer, ctx: TenantContext): void
       try {
         const problem = orderDateProblem(orderDate);
         if (problem) throw new OrderInputError(problem);
-        result = await forTenant(ctx, (db) => submitDraftOrder(db, ctx.orgId, draftId, { customerEmail: draft.customerEmail, orderDate, items: [...draft.items] }));
+        const tenant = tenantEnvelope(ctx);
+        const order = { customerEmail: draft.customerEmail, orderDate, items: [...draft.items] };
+        result = await publishAfter(tenant, events, () => forTenant(ctx, (db) => submitDraftOrder(db, tenant, draftId, order)));
       } catch (err) {
         // An OrderInputError means nothing was saved. Anything else, such as a
         // connection lost at COMMIT, means we can't know. Either way the draft

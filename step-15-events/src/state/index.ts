@@ -1,10 +1,11 @@
 import { env } from "cloudflare:workers";
-import { tenantObjectName, type TenantContext } from "../tenant";
+import { tenantKey, tenantObjectName, type TenantContext } from "../tenant";
+import type { CompanyEvents } from "./company-events";
 import type { UserState } from "./user-state";
 
 /**
  * The signed-in user's own UserState object in the company they connected
- * for: "org:<orgId>:user:<userId>". The ONLY place that opens one.
+ * for: "org:<orgId>:user:<userId>". This file is the ONLY place that opens a Durable Object.
  *
  * It takes the tenant context, never a name or an ID. A Durable Object has no
  * row-level security behind it: whoever names an object can read and change
@@ -21,4 +22,18 @@ export function userState(ctx: Pick<TenantContext, "orgId" | "userId">): Durable
   // the class is named here.
   const objects = env.USER_STATE as unknown as DurableObjectNamespace<UserState>;
   return objects.getByName(tenantObjectName(ctx));
+}
+
+/**
+ * The company's own CompanyEvents object: "org:<orgId>:events". It holds every
+ * member's event subscriptions in that company.
+ *
+ * The same rule as above: the company comes from the verified context, or from
+ * the tenant envelope of a queue message, which this Worker filled from one.
+ * An event of one company can therefore only ever meet that company's
+ * subscriptions.
+ */
+export function companyEvents(ctx: Pick<TenantContext, "orgId">): DurableObjectStub<CompanyEvents> {
+  const objects = env.COMPANY_EVENTS as unknown as DurableObjectNamespace<CompanyEvents>;
+  return objects.getByName(tenantKey(ctx, "events"));
 }

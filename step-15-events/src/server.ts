@@ -7,6 +7,7 @@ import { registerAnswerBusinessQuestion } from "./tools/answer-business-question
 import { registerCompareDesigns } from "./tools/compare-designs";
 import { registerListOrders } from "./tools/list-orders";
 import { registerGetSalesSummary } from "./tools/get-sales-summary";
+import { registerListRecentEvents } from "./tools/list-recent-events";
 import { registerCreateOrder } from "./tools/create-order";
 import { registerOpenOrderForm } from "./tools/open-order-form";
 import { registerBulkImportOrders } from "./tools/bulk-import-orders";
@@ -33,6 +34,7 @@ import { registerWidget } from "./widgets/resources";
 import { registerReviewSales } from "./prompts/review-sales";
 import { createSkills } from "./skills";
 import { attachTasks } from "./tasks";
+import { attachEvents } from "./events";
 import { embedderFromEnv } from "./embeddings/embed";
 import type { TenantContext } from "./tenant";
 
@@ -77,8 +79,13 @@ export function createServer(ctx: TenantContext): McpServer {
   registerSearchSalesPolicy(server, ctx, embedder);
   registerFindProducts(server, ctx, embedder);
 
-  // Writes: records an order, in a single transaction.
-  registerCreateOrder(server, ctx);
+  // Writes: records an order and its events, in a single transaction. The
+  // queue is only told that there is something to publish.
+  registerCreateOrder(server, ctx, env.EVENT_DELIVERIES);
+  // The MCP Events extension: events/list, poll, subscribe and unsubscribe.
+  attachEvents(server, ctx, env.EVENT_DELIVERIES);
+  // The same events as a plain tool, for apps without the extension.
+  registerListRecentEvents(server, ctx);
   // Admin-only: past orders from a CSV. It only puts the rows on the queue; the
   // Worker's queue consumer saves the orders later. Like the embedder, the
   // queue is passed in, so the tool never sees the Worker's env.
@@ -102,7 +109,7 @@ export function createServer(ctx: TenantContext): McpServer {
   registerAddToDraft(server, ctx);
   registerViewDraft(server, ctx);
   registerClearDraft(server, ctx);
-  registerSubmitDraft(server, ctx);
+  registerSubmitDraft(server, ctx, env.EVENT_DELIVERIES);
 
   // The company: which companies you're in, its settings, its members.
   // Reading is for everyone; changing settings and members is admin-only

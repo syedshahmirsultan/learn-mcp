@@ -60,6 +60,7 @@ function attacks(me: Company, them: Company): Record<string, object[]> {
     list_orders: [{ limit: 50 }, { customer: them.customerEmail }, { product: them.product }, { customer: them.memberEmail, ...ids }],
     get_sales_summary: [{ groupBy: "customer", limit: 50 }, { groupBy: "product", limit: 50 }, { groupBy: "month", ...ids }],
     get_company_settings: [{}, ids],
+    list_recent_events: [{ limit: 50 }, { after: "c0", limit: 50 }, ids],
     // Search by meaning: B's own words, B's marker and B's ids as input.
     search_sales_policy: [
       { question: "Can I give a new customer 15% off?" },

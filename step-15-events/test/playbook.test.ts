@@ -32,7 +32,7 @@ describe("company-playbook skill", { timeout: 180_000 }, () => {
   it("isn't offered until an admin sets a playbook", async () => {
     const ana = await signUpTestUser("Ana");
     const list = await skillsOf(ana.token);
-    expect(list.skills.map((s: { uri: string }) => s.uri)).toEqual(["skill://stockroom/monthly-sales-review/SKILL.md"]);
+    expect(list.skills.map((s: { uri: string }) => s.uri)).toEqual(["skill://stockroom/monthly-sales-review/SKILL.md", "skill://stockroom/sales-event-follow-up/SKILL.md"]);
     const got = await rpc(3, "skills/get", { uri: PLAYBOOK }, undefined, ana.token);
     expect(got.error.code).toBe(-32602);
   });

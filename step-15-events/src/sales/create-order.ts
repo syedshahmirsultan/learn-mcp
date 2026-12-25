@@ -1,4 +1,6 @@
 import type { Client } from "pg";
+import { recordOrderCreated, recordThresholdReached } from "../events/sales-events";
+import type { TenantEnvelope } from "../tenant/context";
 
 /**
  * The SQL behind create_order. Runs inside ONE transaction (the tool calls it
@@ -110,14 +112,15 @@ export async function lastOrderNumber(db: Client, orgId: string): Promise<number
  */
 export async function submitDraftOrder(
   db: Client,
-  orgId: string,
+  tenant: TenantEnvelope,
   draftId: string,
   order: NewOrder,
 ): Promise<{ order: CreatedOrder; alreadySaved: boolean }> {
+  const { orgId } = tenant;
   await lockOrders(db, orgId);
   const saved = await orderFromDraft(db, orgId, draftId);
   if (saved) return { order: saved, alreadySaved: true };
-  return { order: await insertOrder(db, orgId, order, draftId), alreadySaved: false };
+  return { order: await insertOrder(db, tenant, order, draftId), alreadySaved: false };
 }
 
 /** The company's saved order that was made from this draft, if there is one. */
@@ -142,8 +145,16 @@ async function orderFromDraft(db: Client, orgId: string, draftId: string): Promi
 // Money: round the sum to paisa, so float addition never shows 0.30000000000000004.
 const totalOf = (lines: { line_total: number }[]) => Math.round(lines.reduce((s, l) => s + l.line_total, 0) * 100) / 100;
 
-/** draftId: only from submitDraftOrder; null for an order that wasn't a draft. */
-export async function insertOrder(db: Client, orgId: string, order: NewOrder, draftId: string | null = null): Promise<CreatedOrder> {
+/**
+ * Saves the order and records its events in the same transaction (the outbox,
+ * migration 0019): order.created, and sales.threshold_reached if this order
+ * took its month to the company's target. If anything here fails, all of it
+ * rolls back, so no event is ever sent for an order that wasn't saved.
+ *
+ * draftId: only from submitDraftOrder; null for an order that wasn't a draft.
+ */
+export async function insertOrder(db: Client, tenant: TenantEnvelope, order: NewOrder, draftId: string | null = null): Promise<CreatedOrder> {
+  const { orgId } = tenant;
   const customer = await findCustomer(db, orgId, order.customerEmail);
   const found = await findProducts(db, orgId, order.items.map((i) => i.product));
 
@@ -177,11 +188,8 @@ export async function insertOrder(db: Client, orgId: string, order: NewOrder, dr
     ],
   );
 
-  return {
-    order_no,
-    order_date,
-    customer: customer.name,
-    lines: lines.rows,
-    total: totalOf(lines.rows),
-  };
+  const created = { order_no, order_date, customer: customer.name, lines: lines.rows, total: totalOf(lines.rows) };
+  await recordOrderCreated(db, tenant, created);
+  await recordThresholdReached(db, tenant, [order_id]);
+  return created;
 }

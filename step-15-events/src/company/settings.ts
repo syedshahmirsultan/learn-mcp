@@ -25,9 +25,18 @@ export const CompanySettings = z.object({
   currency: z.enum(CURRENCIES).describe("ISO 4217 currency the company reports in."),
   fiscalYearStartMonth: z.number().int().min(1).max(12).describe("Month the financial year starts (1 = January)."),
   salesThreshold: z.number().min(0).describe("Orders at or above this total count as large, in the company's currency."),
+  monthlyTarget: z
+    .number()
+    .positive()
+    .nullable()
+    .describe("Sales target for each calendar month, in the company's currency. Reaching it sends the event sales.threshold_reached. Null: no target."),
   updatedAt: z.string().describe("When the settings last changed (ISO 8601, UTC)."),
 });
 export type CompanySettings = z.infer<typeof CompanySettings>;
+
+/** The monthly target in words, for the settings tools. */
+export const describeTarget = ({ monthlyTarget, currency }: CompanySettings) =>
+  monthlyTarget === null ? "no monthly sales target" : `monthly sales target ${monthlyTarget} ${currency}`;
 
 /** What the cache holds: the settings, or a note that the company has none yet. */
 const Cached = z.object({ settings: CompanySettings.nullable() });
@@ -49,12 +58,14 @@ export interface SettingsChange {
   currency?: (typeof CURRENCIES)[number];
   fiscalYearStartMonth?: number;
   salesThreshold?: number;
+  /** null removes the target. */
+  monthlyTarget?: number | null;
 }
 
 export class SettingsIncompleteError extends Error {}
 
 /**
- * Writes the changed fields (all three the first time), then clears the
+ * Writes the changed fields (currency, month and large-order threshold the first time), then clears the
  * cache. Admin-only: the TOOL checks the role before calling this.
  */
 export async function updateSettings(ctx: TenantContext, change: SettingsChange): Promise<CompanySettings> {
@@ -64,6 +75,8 @@ export async function updateSettings(ctx: TenantContext, change: SettingsChange)
       currency: change.currency ?? current?.currency,
       fiscalYearStartMonth: change.fiscalYearStartMonth ?? current?.fiscalYearStartMonth,
       salesThreshold: change.salesThreshold ?? current?.salesThreshold,
+      // Not ??: null is an answer here (no target), only undefined means "leave it".
+      monthlyTarget: change.monthlyTarget === undefined ? (current?.monthlyTarget ?? null) : change.monthlyTarget,
     };
     if (next.currency === undefined || next.fiscalYearStartMonth === undefined || next.salesThreshold === undefined) {
       throw new SettingsIncompleteError(
@@ -71,15 +84,16 @@ export async function updateSettings(ctx: TenantContext, change: SettingsChange)
       );
     }
     await db.query(
-      `INSERT INTO company_settings (org_id, currency, fiscal_year_start_month, sales_threshold, updated_by, updated_at)
-       VALUES ($1, $2, $3, $4, $5, now())
+      `INSERT INTO company_settings (org_id, currency, fiscal_year_start_month, sales_threshold, monthly_target, updated_by, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, now())
        ON CONFLICT (org_id) DO UPDATE
          SET currency = EXCLUDED.currency,
              fiscal_year_start_month = EXCLUDED.fiscal_year_start_month,
              sales_threshold = EXCLUDED.sales_threshold,
+             monthly_target = EXCLUDED.monthly_target,
              updated_by = EXCLUDED.updated_by,
              updated_at = now()`,
-      [ctx.orgId, next.currency, next.fiscalYearStartMonth, next.salesThreshold, ctx.userId],
+      [ctx.orgId, next.currency, next.fiscalYearStartMonth, next.salesThreshold, next.monthlyTarget, ctx.userId],
     );
     return (await readSettings(db, ctx.orgId))!;
   });
@@ -89,8 +103,8 @@ export async function updateSettings(ctx: TenantContext, change: SettingsChange)
 }
 
 async function readSettings(db: import("pg").Client, orgId: string): Promise<CompanySettings | null> {
-  const { rows } = await db.query<{ currency: string; month: number; threshold: string; updated_at: Date }>(
-    `SELECT currency, fiscal_year_start_month AS month, sales_threshold AS threshold, updated_at
+  const { rows } = await db.query<{ currency: string; month: number; threshold: string; target: string | null; updated_at: Date }>(
+    `SELECT currency, fiscal_year_start_month AS month, sales_threshold AS threshold, monthly_target AS target, updated_at
        FROM company_settings WHERE org_id = $1`,
     [orgId],
   );
@@ -100,6 +114,7 @@ async function readSettings(db: import("pg").Client, orgId: string): Promise<Com
     currency: r.currency,
     fiscalYearStartMonth: r.month,
     salesThreshold: Number(r.threshold),
+    monthlyTarget: r.target === null ? null : Number(r.target),
     updatedAt: r.updated_at.toISOString(),
   });
 }

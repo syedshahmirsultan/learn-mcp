@@ -36,7 +36,7 @@ export function registerGenerateSalesReport(server: McpServer, ctx: TenantContex
         "It takes up to a few minutes. In an app that supports tasks, the finished report comes back by itself. Otherwise this returns a report ID straight away, BEFORE the report is ready: tell the user it has started, then follow it with get_report_status. " +
         "A report over more than one year asks the user to confirm its size before it is built. " +
         "If the user already has a report for the same years in progress, it returns that one instead of starting another, so it is safe to call again. " +
-        "For a quick answer about sales, use get_sales_summary or answer_business_question instead. Only generate a report when the user asks for one.",
+        "For a quick answer about sales, use get_sales_summary or answer_business_question instead. Only generate a report when the user asks for one, now or earlier, such as 'when we reach the monthly target, start the yearly report'.",
       inputSchema: z.strictObject({
         year: yearInput(),
         through_year: z

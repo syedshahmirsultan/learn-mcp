@@ -61,11 +61,18 @@ export function registerListOrders(server: McpServer, ctx: TenantContext): void 
       description:
         "SEE INDIVIDUAL ORDERS: shows the user a table of their company's sales orders, newest first. " +
         "Pick this when the user wants to see, look up, browse or check orders themselves: 'show me last week's orders', 'what did Khan Stationers order?', 'find the orders with green tea'. " +
-        "Each row is one order: number, date, customer, city, products, units and total. Filter by date range (from, to), customer (part of a name or email) and product (part of a product name). " +
+        "Each row is one order: number, date, customer, city, products, units and total. Filter by date range (from, to), customer (part of a name or email) and product (part of a product name), or look up one order by its number (order_no). " +
         "Each call returns one page plus the number and revenue of ALL matching orders, so you can answer 'how many' or 'how much' without paging. Only fetch the next page (pass nextCursor back as cursor, with the same filters) when the user asks for more; the table also has its own Load more button. " +
         "Not for totals, trends or rankings (use get_sales_summary, which draws a chart), and not for entering a new order (use open_order_form). " +
         "In clients that show apps the user sees the table, so don't repeat every row in your reply: summarise, or answer the question asked.",
       inputSchema: z.object({
+        order_no: z
+          .string()
+          .trim()
+          .min(1, { error: "order_no can't be empty. Leave it out to list every order." })
+          .max(40, { error: "order_no can be at most 40 characters." })
+          .optional()
+          .describe("Optional. Only the order with exactly this number, e.g. SO-1120. Use it to look up the order an order.created event names."),
         from: Day("First order date").optional(),
         to: Day("Last order date").optional(),
         customer: SearchText("customer")
@@ -92,11 +99,11 @@ export function registerListOrders(server: McpServer, ctx: TenantContext): void 
       // The standard MCP Apps link to the widget. Hosts without apps ignore it.
       _meta: { ui: { resourceUri: widgetUri("orders-table") } },
     },
-    guard("list_orders", async ({ from, to, customer, product, limit, cursor }) => {
+    guard("list_orders", async ({ order_no: orderNo, from, to, customer, product, limit, cursor }) => {
       if (from && to && from > to) {
         return toolError(`from (${from}) is after to (${to}). Swap them, or leave one out.`);
       }
-      const filters = { from, to, customer, product };
+      const filters = { orderNo, from, to, customer, product };
       let page;
       try {
         page = await forTenant(ctx, (db) => listOrders(db, ctx.orgId, filters, limit, cursor), { readOnly: true });

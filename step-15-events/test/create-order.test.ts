@@ -6,7 +6,7 @@ import { insertOrder } from "../src/sales/create-order";
 import { signUpTestUser, type TestUser } from "./auth";
 import { withOwnerDb } from "./owner-db";
 import { callTool } from "./rpc";
-import { seedDemoInto } from "./sales";
+import { envelopeOf, seedDemoInto } from "./sales";
 
 // create_order, called over MCP as a signed-in user whose company has a copy
 // of the demo data (119 orders, SO-1001 to SO-1119).
@@ -92,7 +92,7 @@ describe("create_order", () => {
     const before = await counts(orgId);
     await expect(
       forTenant({ orgId, placement: { tier: "shared" } }, async (db) => {
-        await insertOrder(db, orgId, {
+        await insertOrder(db, envelopeOf(await user()), {
           customerEmail: "ayesha@khanstationers.pk",
           orderDate: "2026-01-16",
           items: [{ product: "Stapler Heavy Duty", quantity: 1 }],

@@ -2,6 +2,8 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import type { Client } from "pg";
 import { forTenant } from "../src/db/tenant";
+import { eventsAfter, findEvent, recentEvents, startAfter } from "../src/events/outbox";
+import { recordThresholdReached } from "../src/events/sales-events";
 import { importProgress } from "../src/imports/progress";
 import { failRows, findImport, handledRows, lookUp, markQueued, refuseImport, startImport } from "../src/imports/store";
 import { COMPARISON_NAMES, COMPARISONS } from "../src/sales/compare";
@@ -14,6 +16,7 @@ import { loadSchema } from "../src/sales/schema";
 import { salesSummary } from "../src/sales/summary";
 import { GROUPING_NAMES } from "../src/sales/totals";
 import { withOwnerDb } from "./owner-db";
+import { envelopeOf } from "./sales";
 import { B_EMAIL, B_PRODUCT, MARKER, twoCompanies } from "./two-companies";
 
 /**
@@ -87,6 +90,7 @@ describe("query check: every tool query filters by company on its own", () => {
     ["no filters", {}],
     ["customer", { customer: MARKER.toLowerCase() }],
     ["product", { product: MARKER.toLowerCase() }],
+    ["order number", { orderNo: "SO-1001" }],
   ])("list_orders (%s)", async (_label, filters) => {
     const [rls, own] = await bothWays((db, org) => listOrders(db, org, filters, 50));
     expect(own).toEqual(rls);
@@ -113,7 +117,7 @@ describe("query check: every tool query filters by company on its own", () => {
       { customerEmail: B_EMAIL, orderDate: "2025-06-01", items: [{ product: "Stapler Heavy Duty", quantity: 1 }] },
       { customerEmail: "ayesha@khanstationers.pk", orderDate: "2025-06-01", items: [{ product: B_PRODUCT, quantity: 1 }] },
     ]) {
-      await expect(asOwnerBypassingRls(a.orgId, (db) => insertOrder(db, a.orgId, order))).rejects.toBeInstanceOf(OrderInputError);
+      await expect(asOwnerBypassingRls(a.orgId, (db) => insertOrder(db, envelopeOf(a), order))).rejects.toBeInstanceOf(OrderInputError);
     }
   });
 
@@ -121,11 +125,11 @@ describe("query check: every tool query filters by company on its own", () => {
     const { a, b } = await twoCompanies();
     const draftId = crypto.randomUUID();
     const saved = await forTenant({ orgId: b.orgId, placement: { tier: "shared" } }, (db) =>
-      submitDraftOrder(db, b.orgId, draftId, { customerEmail: B_EMAIL, orderDate: "2025-06-01", items: [{ product: B_PRODUCT, quantity: 1 }] }),
+      submitDraftOrder(db, envelopeOf(b), draftId, { customerEmail: B_EMAIL, orderDate: "2025-06-01", items: [{ product: B_PRODUCT, quantity: 1 }] }),
     );
     expect(saved.alreadySaved).toBe(false);
     const mine = await asOwnerBypassingRls(a.orgId, (db) =>
-      submitDraftOrder(db, a.orgId, draftId, {
+      submitDraftOrder(db, envelopeOf(a), draftId, {
         customerEmail: "ayesha@khanstationers.pk",
         orderDate: "2025-06-01",
         items: [{ product: "Stapler Heavy Duty", quantity: 1 }],
@@ -169,6 +173,27 @@ describe("query check: every tool query filters by company on its own", () => {
     });
   });
 
+  it("events: neither the outbox nor the monthly total can see B's rows, even without row-level security", async () => {
+    const { a, b } = await twoCompanies();
+    const theirs = await asOwnerCommitting(b.orgId, async (db) => {
+      await insertOrder(db, envelopeOf(b), { customerEmail: B_EMAIL, orderDate: "2025-07-01", items: [{ product: B_PRODUCT, quantity: 1 }] });
+      await db.query(
+        "INSERT INTO company_settings (org_id, currency, fiscal_year_start_month, sales_threshold, monthly_target, updated_by) VALUES ($1, 'PKR', 7, 1, 1, 'test')",
+        [b.orgId],
+      );
+      return (await eventsAfter(db, b.orgId, 0, 100)).at(-1)!;
+    });
+    await asOwnerBypassingRls(a.orgId, async (db) => {
+      expect(await findEvent(db, a.orgId, theirs.eventId)).toBeUndefined();
+      expect(await startAfter(db, a.orgId, null, undefined)).toEqual({ after: 0, truncated: false });
+      expect(await recentEvents(db, a.orgId, { after: null, limit: 50 })).toEqual({ events: [], last: 0, hasMore: false });
+      // A has no target of its own, so B's must not be used for A's orders, nor A's call record anything for B.
+      const { rows } = await db.query<{ order_id: number }>("SELECT order_id FROM orders WHERE org_id = $1", [b.orgId]);
+      await recordThresholdReached(db, envelopeOf(a), rows.map((r) => r.order_id));
+      expect(await eventsAfter(db, a.orgId, 0, 100)).toEqual([]);
+    });
+  });
+
   it("sales report tasks", async () => {
     // A report of company B, waiting for its starter's answer.
     const { a, b } = await twoCompanies();
@@ -199,7 +224,7 @@ describe("query check: every tool reaches the database through forTenant", () =>
     // The source files are read in Node by vitest.config.ts (the Workers
     // runtime can't read the project's files) and passed in as a binding.
     const files = Object.entries(env.TEST_SOURCES).filter(([path]) =>
-      /^src\/(tools|resources|sales|prompts|imports|reports|tasks)\//.test(path),
+      /^src\/(tools|resources|sales|prompts|imports|reports|tasks|events)\//.test(path),
     );
     expect(files.length).toBeGreaterThan(10);
     const offenders = files

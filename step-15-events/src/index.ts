@@ -4,11 +4,14 @@ import { createServer } from "./server";
 import { getAuth, mcpResource } from "./auth";
 import { resolveTenant, tenantFromAuthInfo } from "./tenant";
 import { servePage } from "./auth/pages";
+import { eventHeaderProblem } from "./events";
+import { consumeDeadEvents, consumeEvents } from "./events/consumer";
 import { consumeDeadOrderImports, consumeOrderImports } from "./imports/consumer";
 
 // The runtime creates Durable Objects from the Worker's entry module, so the
 // class must be exported here (cloudflare.config.ts, exports).
 export { UserState } from "./state/user-state";
+export { CompanyEvents } from "./state/company-events";
 // The same for the Workflow class (cloudflare.config.ts, exports).
 export { SalesReportWorkflow } from "./reports/workflow";
 
@@ -56,6 +59,8 @@ function getProtectedMcp(env: Env) {
         return refuse(status, message, status === 401 ? 'Bearer error="invalid_token"' : undefined);
       }
       const tenant = result.ctx;
+      const headerProblem = await eventHeaderProblem(request);
+      if (headerProblem) return headerProblem;
       return mcpHandler.fetch(request, {
         authInfo: {
           token: request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "") ?? "",
@@ -101,11 +106,14 @@ export default {
     return new Response("Not Found", { status: 404 });
   },
 
-  // Cloudflare calls this with a batch of messages from one of the two queues
+  // Cloudflare calls this with a batch of messages from one of the four queues
   // in cloudflare.config.ts (triggers). There is no request and no token here:
-  // src/imports/consumer.ts checks who each message is for.
+  // each consumer checks who its messages are for.
   async queue(batch: MessageBatch, env: Env): Promise<void> {
-    if (batch.queue.endsWith("-dlq")) await consumeDeadOrderImports(batch);
-    else await consumeOrderImports(batch, env.AUTH_DB);
+    if (batch.queue.endsWith("-order-imports")) await consumeOrderImports(batch, env.AUTH_DB, env.EVENT_DELIVERIES);
+    else if (batch.queue.endsWith("-order-imports-dlq")) await consumeDeadOrderImports(batch);
+    else if (batch.queue.endsWith("-events")) await consumeEvents(batch, env.AUTH_DB, env.EVENT_DELIVERIES);
+    else if (batch.queue.endsWith("-events-dlq")) await consumeDeadEvents(batch);
+    else throw new Error(`No consumer for the queue ${batch.queue}`);
   },
 } satisfies ExportedHandler<Env>;

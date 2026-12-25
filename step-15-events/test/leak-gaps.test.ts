@@ -29,8 +29,8 @@ describe("row-level security is on, forced, and the same on every company table"
     );
     // 10 sales and staging tables, plus tenants (0008), company_settings (0010),
     // policy_documents and policy_passages (0011), company_playbook (0013), imports (0015), import_rows (0016)
-    // and sales_reports (0017).
-    expect(rows.length).toBe(18);
+    // sales_reports (0017) and event_outbox (0019).
+    expect(rows.length).toBe(19);
     for (const r of rows) {
       expect({ table: r.table, enabled: r.enabled, forced: r.forced }).toEqual({ table: r.table, enabled: true, forced: true });
       // Exactly one policy, for every command and every role, with the same

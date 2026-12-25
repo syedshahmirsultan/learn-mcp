@@ -27,7 +27,7 @@ for (const [label, pick] of [
         const res = await rpc(1, "skills/list", {}, undefined, caller.token);
         expect(res.result.cacheScope).toBe("private");
         expect(res.result.skills.map((s: { uri: string }) => s.uri).sort()).toEqual(
-          ["skill://stockroom/company-playbook/SKILL.md", "skill://stockroom/monthly-sales-review/SKILL.md"].sort(),
+          ["skill://stockroom/company-playbook/SKILL.md", "skill://stockroom/monthly-sales-review/SKILL.md", "skill://stockroom/sales-event-follow-up/SKILL.md"].sort(),
         );
         expectNoneOf(them, res, "skills/list");
       }

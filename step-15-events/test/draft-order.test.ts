@@ -8,7 +8,7 @@ import { MAX_LINE_QUANTITY, SUBMIT_TIMEOUT_MS } from "../src/state/user-state";
 import { accessTokenFor, signUpTestUser, type TestUser } from "./auth";
 import { withOwnerDb } from "./owner-db";
 import { callTool, rpc } from "./rpc";
-import { seedDemoInto } from "./sales";
+import { envelopeOf, seedDemoInto } from "./sales";
 
 // The draft tools, called over MCP. Each call is its own stateless request,
 // so anything that survives from one to the next came from UserState.
@@ -147,7 +147,7 @@ describe("submit_draft", () => {
     const begun = await state.beginSubmit();
     if (begun.status !== "ready") throw new Error(begun.status);
     const saved = await forTenant({ orgId: ana.orgId, placement: { tier: "shared" } }, (db) =>
-      submitDraftOrder(db, ana.orgId, begun.draftId, { customerEmail: AYESHA, orderDate: "2026-01-21", items: [...begun.draft.items] }),
+      submitDraftOrder(db, envelopeOf(ana), begun.draftId, { customerEmail: AYESHA, orderDate: "2026-01-21", items: [...begun.draft.items] }),
     );
     // The Worker stops here: order saved, draft still there and locked.
     expect(await orderCount()).toBe(before + 1);
@@ -183,7 +183,7 @@ describe("submit_draft", () => {
     const draftId = crypto.randomUUID();
     const order = { customerEmail: AYESHA, orderDate: "2026-01-22", items: [{ product: TEA, quantity: 1 }] };
     const insertAs = (user: TestUser) =>
-      forTenant({ orgId: user.orgId, placement: { tier: "shared" } }, (db) => insertOrder(db, user.orgId, order, draftId));
+      forTenant({ orgId: user.orgId, placement: { tier: "shared" } }, (db) => insertOrder(db, envelopeOf(user), order, draftId));
     await insertAs(ana);
     await expect(insertAs(ana)).rejects.toThrow(/orders_one_per_draft/);
     const other = await signUpTestUser("Other company (drafts)");

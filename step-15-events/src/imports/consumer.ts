@@ -2,6 +2,7 @@ import type { Client } from "pg";
 import { z } from "zod";
 import { roleInCompany } from "../auth/create-auth";
 import { forTenant, lookupPlacement } from "../db/tenant";
+import { publishAfter, type EventQueue } from "../events/queue";
 import { lockOrders } from "../sales/create-order";
 import type { TenantEnvelope } from "../tenant/context";
 import { logFailure } from "../tools/errors";
@@ -87,7 +88,7 @@ async function importOrders(authDb: D1Database, { tenant, importId, rows }: Orde
       await refuseImport(db, tenant.orgId, importId, refusal);
       return;
     }
-    await saveOrders(db, tenant.orgId, importId, orders);
+    await saveOrders(db, tenant, importId, orders);
     await failRows(db, tenant.orgId, importId, failed);
   });
 }
@@ -155,5 +156,7 @@ async function eachMessage(batch: MessageBatch, handle: (message: OrderImportMes
   }
 }
 
-export const consumeOrderImports = (batch: MessageBatch, authDb: D1Database) => eachMessage(batch, (m) => importOrders(authDb, m));
+// Imported orders can reach the monthly target, so an event may need publishing.
+export const consumeOrderImports = (batch: MessageBatch, authDb: D1Database, events: EventQueue) =>
+  eachMessage(batch, (m) => publishAfter(m.tenant, events, () => importOrders(authDb, m)));
 export const consumeDeadOrderImports = (batch: MessageBatch) => eachMessage(batch, failDeadRows);

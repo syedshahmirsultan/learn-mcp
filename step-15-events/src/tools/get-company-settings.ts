@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { CompanySettings, getSettings } from "../company/settings";
+import { CompanySettings, describeTarget, getSettings } from "../company/settings";
 import type { TenantContext } from "../tenant";
 import { guard } from "./errors";
 
@@ -15,7 +15,7 @@ export function registerGetCompanySettings(server: McpServer, ctx: TenantContext
     {
       title: "Get company settings",
       description:
-        "Show the user's company settings: the currency it reports in, the month its financial year starts, and the sales threshold above which an order counts as large. " +
+        "Show the user's company settings: the currency it reports in, the month its financial year starts, the amount from which one order counts as large, and the monthly sales target, if there is one. " +
         "Use these when presenting money or financial-year figures. If they aren't set yet, say so; don't assume a currency.",
       inputSchema: z.object({}),
       outputSchema: GetCompanySettingsOutput,
@@ -24,7 +24,7 @@ export function registerGetCompanySettings(server: McpServer, ctx: TenantContext
     guard("get_company_settings", async () => {
       const { settings } = await getSettings(ctx);
       const text = settings
-        ? `Currency ${settings.currency}, financial year starts in month ${settings.fiscalYearStartMonth}, large orders from ${settings.salesThreshold} ${settings.currency}.`
+        ? `Currency ${settings.currency}, financial year starts in month ${settings.fiscalYearStartMonth}, large orders from ${settings.salesThreshold} ${settings.currency}, ${describeTarget(settings)}.`
         : "This company has no settings yet. A company admin can set them with update_company_settings.";
       return { content: [{ type: "text" as const, text }], structuredContent: { settings } };
     }),

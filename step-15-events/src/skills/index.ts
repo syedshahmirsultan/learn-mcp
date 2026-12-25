@@ -7,6 +7,7 @@ import { PLAYBOOK_SKILL_NAME, renderPlaybookSkill } from "./company-playbook";
 // string at build time, so what clients receive is exactly what is in git.
 import monthlySalesReviewSkill from "./monthly-sales-review/SKILL.md?raw";
 import monthlySalesReviewTemplate from "./monthly-sales-review/references/review-template.md?raw";
+import salesEventFollowUpSkill from "./sales-event-follow-up/SKILL.md?raw";
 
 /**
  * Skills over MCP (io.modelcontextprotocol/skills): packaged know-how the
@@ -40,6 +41,9 @@ export const SHARED_SKILLS: Readonly<Record<string, Readonly<Record<string, stri
     "SKILL.md": monthlySalesReviewSkill,
     "references/review-template.md": monthlySalesReviewTemplate,
   },
+  // What to do when an event (src/events) arrives. The event itself never says:
+  // it holds facts, and this and the user's own words hold the instructions.
+  "sales-event-follow-up": { "SKILL.md": salesEventFollowUpSkill },
 };
 
 /**

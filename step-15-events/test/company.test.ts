@@ -66,6 +66,19 @@ describe("company settings", () => {
     expect(got.result.structuredContent.settings).toMatchObject({ currency: "PKR", fiscalYearStartMonth: 7, salesThreshold: 75000.5 });
   });
 
+  it("the monthly target is optional, and null removes it", async () => {
+    const ana = await signUpTestUser("Ana");
+    const set = async (change: object) => (await callTool("update_company_settings", change, ana.token)).result;
+    const first = await set({ currency: "PKR", fiscalYearStartMonth: 7, salesThreshold: 50000 });
+    expect(first.structuredContent.settings.monthlyTarget).toBeNull();
+    expect((await set({ monthlyTarget: 500000.5 })).content[0].text).toContain("monthly sales target 500000.5 PKR");
+    // Changing something else leaves it alone.
+    expect((await set({ currency: "USD" })).structuredContent.settings).toMatchObject({ currency: "USD", monthlyTarget: 500000.5 });
+    expect((await set({ monthlyTarget: 0 })).isError).toBe(true);
+    expect((await set({ monthlyTarget: null })).structuredContent.settings.monthlyTarget).toBeNull();
+    expect((await callTool("get_company_settings", {}, ana.token)).result.content[0].text).toContain("no monthly sales target");
+  });
+
   it("caches under org:<orgId>:settings and clears the cache on update", async () => {
     const ana = await signUpTestUser("Ana");
     const key = tenantKey(ana, "settings");
