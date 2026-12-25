@@ -1,0 +1,42 @@
+import type { TenantEnvelope } from "../tenant/context";
+import { companyEvents } from "../state";
+import { logFailure } from "../tools/errors";
+
+/**
+ * One message on the events queue. It carries IDs, never the event's payload:
+ * the consumer reads that from the outbox.
+ *
+ * - publish: look in this company's outbox for events nobody has sent on yet.
+ *   It names no event, so one message too many does no harm, and any message
+ *   catches up on everything before it.
+ * - deliver: send one event to one subscription. Each has its own message, so
+ *   one slow or broken endpoint never holds up another.
+ *
+ * `tenant` is the step 7 envelope: the company, and the user and request that
+ * caused the event. The subscriber is somebody else, and is looked up in the
+ * company's own CompanyEvents object.
+ */
+export type EventMessage =
+  | { kind: "publish"; tenant: TenantEnvelope }
+  | { kind: "deliver"; tenant: TenantEnvelope; subscriptionId: string; eventId: string };
+
+/** What a tool needs from the queue: only the sending side. */
+export type EventQueue = Pick<Queue<EventMessage>, "send">;
+
+/**
+ * Runs a change that may add events to the outbox (`save`, one transaction),
+ * then puts a publish message on the queue.
+ *
+ * Neither step around the change can fail it: the order is what the user
+ * asked for. And the events are in the outbox, so nothing is lost:
+ * - the message can't be sent, or the Worker stops first: the alarm that
+ *   expectEvents set sends one about a minute later;
+ * - `save` throws because the connection broke at COMMIT, so nobody knows if
+ *   it was saved: the alarm looks, and sends the event only if it was.
+ */
+export async function publishAfter<T>(tenant: TenantEnvelope, queue: EventQueue, save: () => Promise<T>): Promise<T> {
+  await companyEvents(tenant).expectEvents(tenant).catch((err: unknown) => logFailure("events: set the alarm", err));
+  const result = await save();
+  await queue.send({ kind: "publish", tenant }).catch((err: unknown) => logFailure("events: publish message", err));
+  return result;
+}

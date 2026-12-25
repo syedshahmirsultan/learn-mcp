@@ -1,0 +1,22 @@
+{
+  "about": "The retrieval question set (step 08). Each policy question is asked as one company (the policies/<company> folder) and expects that company's rule, cited as document_id and line (the line in the file), or \"abstain\" when the policies don't cover it. The product questions use product codes and sizes from the catalog's names, and expect a product name. npm run eval:retrieval scores it; test/retrieval-eval.test.ts runs it in CI with the test embedder.",
+  "policies": [
+    { "company": "company-a", "question": "Can I give a new customer 15% off?", "expect": { "document_id": "discounts", "line": 6 } },
+    { "company": "company-a", "question": "Who has to approve a 12% discount?", "expect": { "document_id": "discounts", "line": 4 } },
+    { "company": "company-a", "question": "The customer opened the box and the item is faulty. Can they still send it back?", "expect": { "document_id": "returns", "line": 4 } },
+    { "company": "company-a", "question": "How long until a customer gets their refund?", "expect": { "document_id": "returns", "line": 6 } },
+    { "company": "company-a", "question": "What happens when a customer's invoice is three weeks overdue?", "expect": { "document_id": "credit-terms", "line": 6 } },
+    { "company": "company-a", "question": "What will the weather be in Lahore tomorrow?", "expect": "abstain" },
+    { "company": "company-b", "question": "Can I give a new customer 15% off?", "expect": { "document_id": "discounts", "line": 6 } },
+    { "company": "company-b", "question": "Can I add a discount on top of the Eid sale promotion?", "expect": { "document_id": "discounts", "line": 7 } },
+    { "company": "company-b", "question": "Do customers get their money back in cash when they return goods?", "expect": { "document_id": "returns", "line": 4 } },
+    { "company": "company-b", "question": "Can a customer return a wireless mouse after opening the packaging?", "expect": { "document_id": "returns", "line": 6 } },
+    { "company": "company-b", "question": "How much credit can one customer have?", "expect": { "document_id": "credit-terms", "line": 5 } },
+    { "company": "company-b", "question": "How do I reset my email password?", "expect": "abstain" }
+  ],
+  "products": [
+    { "company": "company-a", "question": "USB-C", "expect": "USB-C Charging Cable" },
+    { "company": "company-a", "question": "price of the A5", "expect": "Spiral Notebook A5" },
+    { "company": "company-a", "question": "do we have a 6-way?", "expect": "Power Strip 6-way" }
+  ]
+}

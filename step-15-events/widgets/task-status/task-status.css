@@ -1,0 +1,42 @@
+.task { padding: 4px 2px 8px; }
+.task-title { margin: 0 0 10px; font-weight: var(--font-weight-semibold, 600); }
+.badge {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--w-border);
+  border-radius: 999px;
+  color: var(--w-text-muted);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.task-note { margin: 10px 0 0; }
+.task-foot { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0 0; }
+h2 { font-size: inherit; font-weight: var(--font-weight-semibold, 600); margin: 16px 0 8px; }
+
+.stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.stages li { display: grid; grid-template-columns: 18px 1fr; gap: 10px; }
+.stages .later { color: var(--w-text-muted); }
+.dot {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border: 2px solid var(--w-border);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  line-height: 1;
+}
+.done .dot { background: var(--w-accent); border-color: var(--w-accent); color: var(--w-bg); }
+.now .dot { border-color: var(--w-accent); animation: pulse 1.6s ease-in-out infinite; }
+.track { display: block; height: 6px; margin-top: 6px; background: var(--w-bg-alt); border-radius: 3px; overflow: hidden; }
+.track span { display: block; height: 100%; background: var(--w-accent); transition: width 0.4s; }
+@keyframes pulse { 50% { opacity: 0.4; } }
+@media (prefers-reduced-motion: reduce) {
+  .now .dot { animation: none; }
+  .track span { transition: none; }
+}
+
+.figures { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0; }
+.figures dt { color: var(--w-text-muted); }
+.figures dd { margin: 0; font-size: 1.3em; font-variant-numeric: tabular-nums; }
