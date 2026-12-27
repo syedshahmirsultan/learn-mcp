@@ -5,7 +5,7 @@ import { dedicatedHyperdrive } from "../src/db/router";
 import { forTenant } from "../src/db/tenant";
 import { signUpTestUser, type TestUser } from "./auth";
 import { withOwnerDb } from "./owner-db";
-import { callTool, request } from "./rpc";
+import { callConfirmed, callTool, request } from "./rpc";
 import { seedDemoInto } from "./sales";
 
 // The tenant router: a shared-tier company's queries go to the shared
@@ -64,7 +64,7 @@ describe("the tenant router", () => {
   it("writes a dedicated company's new order into its own database, not the shared one", async () => {
     const { ed } = await companies();
     const before = await ordersIn("enterprise", ed.orgId);
-    const res = await callTool(
+    const res = await callConfirmed(
       "create_order",
       { customerEmail: "ayesha@khanstationers.pk", items: [{ product: "Green Tea (100 bags)", quantity: 1 }] },
       ed.token,

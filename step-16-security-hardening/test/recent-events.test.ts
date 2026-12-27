@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { signUpTestUser } from "./auth";
-import { callTool } from "./rpc";
+import { UNTRUSTED } from "../src/untrusted";
+import { callConfirmed, callTool } from "./rpc";
 import { seedDemoInto } from "./sales";
 
 // list_recent_events, the fallback for apps without the Events extension.
@@ -12,14 +13,14 @@ describe("list_recent_events", { timeout: 180_000 }, () => {
     await seedDemoInto(ana.orgId);
     const list = async (args: object = {}) => (await callTool("list_recent_events", args, ana.token)).result;
     const order = async () =>
-      (await callTool("create_order", { customerEmail: "ayesha@khanstationers.pk", orderDate: "2024-01-10", items: [{ product: "Stapler Heavy Duty", quantity: 1 }] }, ana.token)).result.structuredContent.order_no as string;
+      (await callConfirmed("create_order", { customerEmail: "ayesha@khanstationers.pk", orderDate: "2024-01-10", items: [{ product: "Stapler Heavy Duty", quantity: 1 }] }, ana.token)).result.structuredContent.order_no as string;
     const numbers = (r: any) => r.structuredContent.events.map((e: any) => e.data.order_no);
 
     const empty = await list();
-    expect(empty.structuredContent).toEqual({ events: [], cursor: "c0", has_more: false });
+    expect(empty.structuredContent).toEqual({ untrusted_text: UNTRUSTED, events: [], cursor: "c0", has_more: false });
     expect(empty.content[0].text).toContain("No events yet");
 
-    await callTool("update_company_settings", { currency: "PKR", fiscalYearStartMonth: 7, salesThreshold: 1, monthlyTarget: 1 }, ana.token);
+    await callConfirmed("update_company_settings", { currency: "PKR", fiscalYearStartMonth: 7, salesThreshold: 1, monthlyTarget: 1 }, ana.token);
     const orders = [await order(), await order(), await order()];
     // The first order also reached the target.
     const all = await list();

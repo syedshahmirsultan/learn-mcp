@@ -17,6 +17,13 @@ interface CreatedOrder {
   lines: { product: string; quantity: number; unit_price: number; line_total: number }[];
   total: number;
 }
+// What create_order returns instead when it needs a confirmation and the
+// client has no forms of its own (src/confirm).
+interface NeedsConfirmation {
+  confirmation_required: true;
+  summary: string;
+  confirmation_token: string;
+}
 interface Line {
   product: string;
   quantity: number;
@@ -42,6 +49,8 @@ export function OrderForm() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedOrder | null>(null);
+  // The order waiting for a yes: the exact arguments, because the token is only good for those.
+  const [pending, setPending] = useState<{ order: object; summary: string; token: string } | null>(null);
 
   // open_order_form's result fills the form: what the user already said, if anything.
   useEffect(() => {
@@ -49,6 +58,7 @@ export function OrderForm() {
     setCustomerEmail(result.prefill.customerEmail ?? "");
     setLines(result.prefill.items.length ? result.prefill.items : [{ product: "", quantity: 1 }]);
     setCreated(null);
+    setPending(null);
     setSaveError(null);
   }, [result]);
 
@@ -87,8 +97,12 @@ export function OrderForm() {
   const setLine = (i: number, change: Partial<Line>) =>
     setLines((all) => all.map((l, j) => (j === i ? { ...l, ...change } : l)));
 
-  async function submit(event: FormEvent) {
+  const submit = (event: FormEvent) => {
     event.preventDefault();
+    void send({ customerEmail: customerEmail.trim(), items: lines.filter((l) => l.product.trim()) });
+  };
+
+  async function send(order: object, confirmation_token?: string) {
     if (!app) return;
     setSaving(true);
     setSaveError(null);
@@ -97,14 +111,20 @@ export function OrderForm() {
       // would send; the server validates them exactly the same way.
       const res = await app.callServerTool({
         name: "create_order",
-        arguments: { customerEmail: customerEmail.trim(), items: lines.filter((l) => l.product.trim()) },
+        arguments: { ...order, ...(confirmation_token && { confirmation_token }) },
       });
+      const question = res.structuredContent as unknown as NeedsConfirmation | undefined;
+      if (question?.confirmation_required) {
+        setPending({ order, summary: question.summary, token: question.confirmation_token });
+        return;
+      }
+      setPending(null);
       if (res.isError || !res.structuredContent) {
         setSaveError(resultText(res, "The order couldn't be saved."));
         return;
       }
-      const order = res.structuredContent as unknown as CreatedOrder;
-      setCreated(order);
+      const saved = res.structuredContent as unknown as CreatedOrder;
+      setCreated(saved);
       // Tell the model quietly (no chat message), so it knows the order
       // exists if the user asks about it next. Best effort: some hosts don't
       // support it yet (ChatGPT mobile has answered "method not found"), and
@@ -114,7 +134,7 @@ export function OrderForm() {
           content: [
             {
               type: "text",
-              text: `The user recorded order ${order.order_no} with the order form: ${order.customer}, ${order.order_date}, total ${order.total}. It is saved; don't create it again.`,
+              text: `The user recorded order ${saved.order_no} with the order form: ${saved.customer}, ${saved.order_date}, total ${saved.total}. It is saved; don't create it again.`,
             },
           ],
         })
@@ -124,6 +144,21 @@ export function OrderForm() {
     } finally {
       setSaving(false);
     }
+  }
+
+  if (pending) {
+    return (
+      <div className="order-done">
+        <p style={{ whiteSpace: "pre-line" }}>{pending.summary}</p>
+        {saveError && <p className="w-error">{saveError}</p>}
+        <button type="button" className="primary" onClick={() => void send(pending.order, pending.token)} disabled={saving}>
+          {saving ? "Saving…" : "Confirm order"}
+        </button>{" "}
+        <button type="button" onClick={() => setPending(null)} disabled={saving}>
+          Go back
+        </button>
+      </div>
+    );
   }
 
   const ready = customerEmail.trim() !== "" && lines.some((l) => l.product.trim() !== "");

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { generateKeyPair, SignJWT } from "jose";
 import { accessTokenFor, signUpTestUser } from "./auth";
 import { request } from "./rpc";
+import { tokenProblem } from "../src/auth/access-token";
 
 const BASE = "http://localhost:8787";
 const RESOURCE = `${BASE}/mcp`;
@@ -43,6 +44,32 @@ describe("access token checks on /mcp", () => {
       exp: now + 3600,
     })}.`;
     expect((await request(1, "tools/list", {}, undefined, unsigned)).status).toBe(401);
+  });
+
+  it("refuses a token from another issuer, even one signed with our own key", async () => {
+    const user = await signUpTestUser();
+    for (const issuer of ["https://evil.example/api/auth", BASE, `${BASE}/api/auth/`]) {
+      const token = await accessTokenFor(user.userId, user.orgId, RESOURCE, undefined, { issuer });
+      expect((await request(1, "tools/list", {}, undefined, token)).status, issuer).toBe(401);
+    }
+  });
+
+  it("refuses a token that is also good at another service", async () => {
+    const user = await signUpTestUser();
+    const shared = await accessTokenFor(user.userId, user.orgId, [RESOURCE, "https://some-other-server.example/mcp"]);
+    const res = await request(1, "tools/list", {}, undefined, shared);
+    expect(res.status).toBe(401);
+    expect(res.headers.get("WWW-Authenticate")).toContain("not made for this server only");
+    // Better Auth adds our own userinfo address when an app asks for openid. That one is fine.
+    const withUserInfo = await accessTokenFor(user.userId, user.orgId, [RESOURCE, `${BASE}/api/auth/oauth2/userinfo`]);
+    expect((await request(1, "tools/list", {}, undefined, withUserInfo)).status).toBe(200);
+  });
+
+  it("refuses a token that never expires", () => {
+    const problem = (claims: object) => tokenProblem({ aud: RESOURCE, ...claims }, RESOURCE, `${BASE}/api/auth`);
+    expect(problem({})).toContain("no expiry");
+    expect(problem({ exp: "tomorrow" })).toContain("no expiry");
+    expect(problem({ exp: 1 })).toBeNull(); // the date itself was already checked
   });
 
   it("refuses a token sent in the URL instead of the Authorization header", async () => {
@@ -134,6 +161,16 @@ describe("Client ID Metadata Documents, end to end", () => {
     expect(res.status).toBe(302);
     expect(res.headers.get("Location")).toMatch(/^\/sign-in\?/);
   });
+
+  it.each(["https://localhost/c.json", "https://127.0.0.1/c.json", "https://10.0.0.5/c.json", "https://169.254.169.254/latest/meta-data", "https://[::1]/c.json", "https://metadata.google.internal/c.json", "http://app.stockroom-test.com/c.json"])(
+    "never fetches %s, a private address or plain http",
+    async (id) => {
+      const network = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ ...doc, client_id: id }));
+      const res = await authorize(id, "https://app.stockroom-test.com/callback");
+      expect(res.headers.get("Location") ?? "").not.toMatch(/^\/sign-in\?/);
+      expect(network).not.toHaveBeenCalled();
+    },
+  );
 
   it("refuses a client whose document URL redirects somewhere else", async () => {
     const other = "https://other.stockroom-test.com/oauth/client.json";

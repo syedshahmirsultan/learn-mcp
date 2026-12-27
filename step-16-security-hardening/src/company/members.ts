@@ -127,20 +127,14 @@ export async function inviteMember(ctx: TenantContext, email: string, role: Comp
   };
 }
 
-/**
- * Removes a member from the caller's company. Admin-only: the tool checks the
- * role. The removed person loses access on their NEXT call, because every
- * request re-reads membership from D1 (src/tenant/resolve.ts). Their saved
- * consents and refresh tokens for this company are also revoked, so their
- * app can't quietly get a new token for it (book lesson 18.14).
- */
-export async function removeMember(ctx: TenantContext, email: string): Promise<{ email: string; role: CompanyRole }> {
+/** This company's member with this email. The same error whether or not the account exists anywhere. */
+export async function findMember(ctx: TenantContext, email: string): Promise<{ memberId: string; userId: string; email: string; role: CompanyRole }> {
   const { adapter } = await getAuth().$context;
   const normalized = email.trim().toLowerCase();
   const notMember = new MemberError(`${normalized} is not a member of this company.`);
 
   const user = await adapter.findOne<{ id: string }>({ model: "user", where: [{ field: "email", value: normalized }] });
-  if (!user) throw notMember; // same message whether or not the account exists anywhere
+  if (!user) throw notMember;
   if (user.id === ctx.userId) {
     throw new MemberError("You can't remove yourself. Ask another admin of this company to remove you.");
   }
@@ -152,15 +146,28 @@ export async function removeMember(ctx: TenantContext, email: string): Promise<{
     ],
   });
   if (!member) throw notMember;
+  return { memberId: member.id, userId: user.id, email: normalized, role: member.role === "admin" ? "admin" : "member" };
+}
 
-  await adapter.delete({ model: "member", where: [{ field: "id", value: member.id }] });
+/**
+ * Removes a member from the caller's company. Admin-only: the tool checks the
+ * role. The removed person loses access on their NEXT call, because every
+ * request re-reads membership from D1 (src/tenant/resolve.ts). Their saved
+ * consents and refresh tokens for this company are also revoked, so their
+ * app can't quietly get a new token for it (book lesson 18.14).
+ */
+export async function removeMember(ctx: TenantContext, email: string): Promise<{ email: string; role: CompanyRole }> {
+  const { adapter } = await getAuth().$context;
+  const member = await findMember(ctx, email);
+
+  await adapter.delete({ model: "member", where: [{ field: "id", value: member.memberId }] });
   // Their consent for this company, and refresh tokens minted for it.
   const forThisCompany = [
-    { field: "userId", value: user.id },
+    { field: "userId", value: member.userId },
     { field: "referenceId", value: ctx.orgId },
   ];
   await adapter.deleteMany({ model: "oauthConsent", where: forThisCompany });
   await adapter.updateMany({ model: "oauthRefreshToken", where: forThisCompany, update: { revoked: new Date() } });
 
-  return { email: normalized, role: member.role === "admin" ? "admin" : "member" };
+  return { email: member.email, role: member.role };
 }

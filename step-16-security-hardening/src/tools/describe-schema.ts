@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { needsScope } from "../auth/require-scope";
 import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/tenant";
 import { loadSchema, schemaToMarkdown, TABLE_NAMES } from "../sales/schema";
@@ -34,13 +35,14 @@ export function registerDescribeSchema(server: McpServer, ctx: TenantContext): v
       title: "Describe the sales database",
       description:
         "Describe the sales database: its tables (categories, customers, products, orders, order_items, and the original flat spreadsheet staging.flat_sales), every column with its type, the primary keys, foreign keys, UNIQUE and CHECK constraints, and how many rows the user's company has in each. Use it when the user asks how the data is organized, what a table or key means, how tables relate, or why the design is normalized. It returns structure only; to get numbers such as revenue, use answer_business_question.",
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         table: z
           .enum(TABLE_NAMES)
           .optional()
           .describe("Optional. Describe only this table. Leave it out to describe them all."),
       }),
       outputSchema: DescribeSchemaOutput,
+      ...needsScope("sales:read"),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     guard("describe_schema", async ({ table }) => {

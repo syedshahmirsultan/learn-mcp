@@ -1,5 +1,6 @@
 import { ProtocolError, ProtocolErrorCode, type McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { audited } from "../audit";
 import { forTenant } from "../db/tenant";
 import { companyEvents, userState } from "../state";
 import { MAX_SUBSCRIPTIONS, type SaveResult } from "../state/company-events";
@@ -58,8 +59,8 @@ export function attachEvents(server: McpServer, ctx: TenantContext, queue: Event
 
   server.server.setRequestHandler("events/list", { params: z.object({}) }, async () => ({ resultType: "complete", events: describeEvents() }));
   server.server.setRequestHandler("events/poll", { params: PollParams }, (params) => answer("events/poll", () => poll(ctx, params)));
-  server.server.setRequestHandler("events/subscribe", { params: SubscribeParams }, (params) => answer("events/subscribe", () => subscribe(ctx, queue, params)));
-  server.server.setRequestHandler("events/unsubscribe", { params: UnsubscribeParams }, (params) => answer("events/unsubscribe", () => unsubscribe(ctx, params)));
+  server.server.setRequestHandler("events/subscribe", { params: SubscribeParams }, (params) => answer("events/subscribe", () => audited(ctx, "events/subscribe", true, () => subscribe(ctx, queue, params))));
+  server.server.setRequestHandler("events/unsubscribe", { params: UnsubscribeParams }, (params) => answer("events/unsubscribe", () => audited(ctx, "events/unsubscribe", true, () => unsubscribe(ctx, params))));
 }
 
 async function poll(ctx: TenantContext, params: z.output<typeof PollParams>) {

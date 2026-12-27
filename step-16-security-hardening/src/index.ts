@@ -1,9 +1,14 @@
+import { getOAuthProtectedResourceMetadataUrl } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 import { requireMcpAuth } from "@better-auth/mcp";
 import { createServer } from "./server";
 import { getAuth, mcpResource } from "./auth";
 import { resolveTenant, tenantFromAuthInfo } from "./tenant";
 import { servePage } from "./auth/pages";
+import { authInfoFor, tokenProblem, withoutCredentials } from "./auth/access-token";
+import { methodScopeProblem } from "./auth/require-scope";
+import { FIRST_SCOPE } from "./auth/scopes";
+import { callLimitProblem } from "./call-limit";
 import { eventHeaderProblem } from "./events";
 import { consumeDeadEvents, consumeEvents } from "./events/consumer";
 import { consumeDeadOrderImports, consumeOrderImports } from "./imports/consumer";
@@ -26,9 +31,14 @@ export { SalesReportWorkflow } from "./reports/workflow";
 const mcpHandler = createMcpHandler(({ authInfo }) => createServer(tenantFromAuthInfo(authInfo)), { route: "/mcp" });
 
 /** A JSON-RPC error body with an HTTP status, for requests we refuse before MCP runs. */
-function refuse(status: number, message: string, wwwAuthenticate?: string): Response {
+function refuse(status: number, message: string, resource: string): Response {
   const headers = new Headers({ "Content-Type": "application/json" });
-  if (wwwAuthenticate) headers.set("WWW-Authenticate", wwwAuthenticate);
+  // A 401 means "sign in again", so it says where. A 403 from here means that
+  // signing in again won't help, so it has no challenge.
+  if (status === 401) {
+    const metadata = getOAuthProtectedResourceMetadataUrl(new URL(resource));
+    headers.set("WWW-Authenticate", `Bearer error="invalid_token", error_description="${message}", resource_metadata="${metadata}", scope="${FIRST_SCOPE}"`);
+  }
   return new Response(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32001, message } }), {
     status,
     headers,
@@ -43,12 +53,22 @@ function refuse(status: number, message: string, wwwAuthenticate?: string): Resp
  * - otherwise checks the JWT's signature (our own keys, read in-process, no
  *   HTTP call), issuer, audience (must be this /mcp URL, so a token minted
  *   for anything else is refused) and expiry, then calls us with its claims.
+ *
+ * Then, in this order: tokenProblem (no expiry, or other audiences too),
+ * resolveTenant (company, membership, role), the limit on all calls
+ * (src/call-limit.ts), and the scopes. The SDK checks a
+ * tool's scope, and methodScopeProblem checks the methods the SDK doesn't.
+ * The token itself goes no further than this function.
  */
 let protectedMcp: ((request: Request) => Promise<Response>) | undefined;
 function getProtectedMcp(env: Env) {
+  const resource = mcpResource(env.BETTER_AUTH_URL);
   protectedMcp ??= requireMcpAuth(
     getAuth(),
     async (request, claims) => {
+      const problem = tokenProblem(claims, resource, resource.replace(/\/mcp$/, "/api/auth"));
+      if (problem) return refuse(401, problem, resource);
+
       // The tenant module resolves company, user, role and tier ONCE for this
       // request: company and user from the verified token, role from the
       // membership table right now. A token with no company gets 401; a user
@@ -56,23 +76,19 @@ function getProtectedMcp(env: Env) {
       const result = await resolveTenant(env.AUTH_DB, claims);
       if ("refusal" in result) {
         const { status, message } = result.refusal;
-        return refuse(status, message, status === 401 ? 'Bearer error="invalid_token"' : undefined);
+        return refuse(status, message, resource);
       }
-      const tenant = result.ctx;
+      const authInfo = authInfoFor(claims, resource, result.ctx);
+      const limitProblem = await callLimitProblem(request, result.ctx);
+      if (limitProblem) return limitProblem;
+      const scopeProblem = await methodScopeProblem(request, authInfo);
+      if (scopeProblem) return scopeProblem;
       const headerProblem = await eventHeaderProblem(request);
       if (headerProblem) return headerProblem;
-      return mcpHandler.fetch(request, {
-        authInfo: {
-          token: request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "") ?? "",
-          clientId: String(claims.azp ?? claims.client_id ?? ""),
-          scopes: typeof claims.scope === "string" ? claims.scope.split(" ") : [],
-          expiresAt: claims.exp,
-          resource: new URL(mcpResource(env.BETTER_AUTH_URL)),
-          extra: { tenant },
-        },
-      });
+      return mcpHandler.fetch(withoutCredentials(request), { authInfo });
     },
-    { resource: mcpResource(env.BETTER_AUTH_URL) },
+    // challengeScopes: a client with no token yet is told to ask for this first.
+    { resource, challengeScopes: [FIRST_SCOPE] },
   );
   return protectedMcp;
 }

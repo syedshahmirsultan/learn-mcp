@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { getAuth, mcpResource } from "../src/auth";
+import { SCOPES } from "../src/auth/scopes";
 
 /**
  * Test sign-ins. Creates a real user (which also creates their personal
@@ -29,8 +30,10 @@ export async function signUpTestUser(name = "Test user"): Promise<TestUser> {
 export async function accessTokenFor(
   userId: string,
   orgId: string | undefined,
-  audience = mcpResource(env.BETTER_AUTH_URL),
+  audience: string | string[] = mcpResource(env.BETTER_AUTH_URL),
   exp?: number,
+  // Every scope, unless a test is about scopes (or about the issuer).
+  { scope = ["openid", "offline_access", ...SCOPES].join(" "), issuer = `${env.BETTER_AUTH_URL}/api/auth` } = {},
 ) {
   const { token } = await getAuth().api.signJWT({
     body: {
@@ -38,9 +41,9 @@ export async function accessTokenFor(
         sub: userId,
         ...(orgId ? { org_id: orgId } : {}),
         aud: audience,
-        iss: `${env.BETTER_AUTH_URL}/api/auth`,
+        iss: issuer,
         azp: "test-client",
-        scope: "openid offline_access",
+        scope,
         ...(exp ? { iat: exp - 3600, exp } : {}),
       },
       overrideOptions: { jwt: { expirationTime: "1h" } },

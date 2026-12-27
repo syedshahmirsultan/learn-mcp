@@ -9,8 +9,8 @@ import { insertOrder } from "../src/sales/create-order";
 import { companyEvents } from "../src/state";
 import { accessTokenFor, signUpTestUser, type TestUser } from "./auth";
 import { withOwnerDb } from "./owner-db";
-import { callTool, rpc } from "./rpc";
-import { envelopeOf, seedDemoInto } from "./sales";
+import { callConfirmed, rpc } from "./rpc";
+import { envelopeOf, publisherFor, seedDemoInto } from "./sales";
 import { newSecret, verifies, webhookReceiver } from "./webhook-receiver";
 
 // From the outbox to the webhook: nothing lost, nothing sent to the wrong
@@ -79,7 +79,7 @@ describe("event delivery", { timeout: 180_000 }, () => {
     const result = await getQueueResult(batch, createExecutionContext());
     return { sent, acked: result.explicitAcks, retried };
   }
-  const publish = async (who: TestUser) => (await consume([{ kind: "publish", tenant: envelopeOf(who) }])).sent;
+  const publish = async (who: TestUser) => (await consume([{ kind: "publish", tenant: publisherFor(who) }])).sent;
   const waiting = (who: TestUser) =>
     runInDurableObject(companyEvents(who), (_i, ctx) => ctx.storage.sql.exec("SELECT subscription_id, event_id FROM deliveries").toArray());
 
@@ -87,7 +87,7 @@ describe("event delivery", { timeout: 180_000 }, () => {
     const ana = await company();
     const secret = newSecret();
     const { result: sub } = await rpc(1, "events/subscribe", { name: "order.created", delivery: { mode: "webhook", url: `${HOOK}e2e`, secret } }, "order.created", ana.token);
-    const { result } = await callTool("create_order", { customerEmail: "ayesha@khanstationers.pk", items: [{ product: "Stapler Heavy Duty", quantity: 1 }] }, ana.token);
+    const { result } = await callConfirmed("create_order", { customerEmail: "ayesha@khanstationers.pk", items: [{ product: "Stapler Heavy Duty", quantity: 1 }] }, ana.token);
     await vi.waitFor(() => expect(hook.events()).toHaveLength(1), { timeout: 60_000, interval: 500 });
     const [event] = hook.events();
     expect(event.body).toEqual({
@@ -170,7 +170,7 @@ describe("event delivery", { timeout: 180_000 }, () => {
     const ana = await company();
     await subscribed(ana, "repeat");
     await order(ana);
-    const twice = await consume([{ kind: "publish", tenant: envelopeOf(ana) }, { kind: "publish", tenant: envelopeOf(ana) }]);
+    const twice = await consume([{ kind: "publish", tenant: publisherFor(ana) }, { kind: "publish", tenant: publisherFor(ana) }]);
     const deliver = twice.sent[0];
     await consume([deliver, deliver]); // side by side: the second finds it busy or done
     await consume([deliver]);
@@ -296,7 +296,7 @@ describe("event delivery", { timeout: 180_000 }, () => {
     expect(hook.events()).toEqual([]);
 
     // Every try used up: that delivery is given up on, a publish starts again.
-    expect(await consume([message, { kind: "publish", tenant: envelopeOf(ana) }], { queue: `${QUEUE}-dlq` })).toMatchObject({ acked: ["m0", "m1"] });
+    expect(await consume([message, { kind: "publish", tenant: publisherFor(ana) }], { queue: `${QUEUE}-dlq` })).toMatchObject({ acked: ["m0", "m1"] });
     expect(await waiting(ana)).toEqual([]);
     expect(await runInDurableObject(companyEvents(ana), (_i, ctx) => ctx.storage.sql.exec("SELECT id FROM sweep").toArray())).toHaveLength(1);
     expect(await companyEvents(ana).nextAfter()).toBe(1);
@@ -306,8 +306,38 @@ describe("event delivery", { timeout: 180_000 }, () => {
   it("works for a company on its own database", async () => {
     const big = await company("enterprise");
     await subscribed(big, "enterprise");
-    const { result } = await callTool("create_order", { customerEmail: "ayesha@khanstationers.pk", items: [{ product: "Stapler Heavy Duty", quantity: 1 }] }, big.token);
+    const { result } = await callConfirmed("create_order", { customerEmail: "ayesha@khanstationers.pk", items: [{ product: "Stapler Heavy Duty", quantity: 1 }] }, big.token);
     await vi.waitFor(() => expect(hook.events().map((e) => e.body.data.order_no)).toEqual([result.structuredContent.order_no]), { timeout: 60_000, interval: 500 });
+  });
+
+  it("publishes as the service, never in a person's name", async () => {
+    const ana = await company();
+    await subscribed(ana, "service");
+    await order(ana);
+    // The person who placed the order has left. The company still gets its event.
+    const cy = await colleagueOf(ana);
+    await env.AUTH_DB.prepare("DELETE FROM member WHERE userId = ?1 AND organizationId = ?2").bind(cy.userId, ana.orgId).run();
+    const sent: unknown[] = [];
+    await publishAfter(envelopeOf(cy), { send: async (m: EventMessage) => void sent.push(m) } as never, async () => null);
+    expect(sent).toEqual([{ kind: "publish", tenant: publisherFor(ana) }]);
+    expect(JSON.stringify(sent)).not.toContain(cy.userId);
+    expect((await consume(sent)).sent).toHaveLength(1);
+    // And a message that puts a person in the service's place, or both, is dropped.
+    for (const tenant of [envelopeOf(ana), { ...publisherFor(ana), userId: ana.userId }, { ...publisherFor(ana), service: "import-closer" }]) {
+      expect(await consume([{ kind: "publish", tenant }])).toMatchObject({ acked: ["m0"], sent: [] });
+    }
+  });
+
+  it("a subscriber who is demoted keeps their events: any member may have them", async () => {
+    const ana = await company();
+    const cy = await colleagueOf(ana);
+    await env.AUTH_DB.prepare("UPDATE member SET role = 'admin' WHERE userId = ?1 AND organizationId = ?2").bind(cy.userId, ana.orgId).run();
+    await subscribed(cy, "demoted");
+    await order(ana);
+    const messages = await publish(ana);
+    await env.AUTH_DB.prepare("UPDATE member SET role = 'member' WHERE userId = ?1 AND organizationId = ?2").bind(cy.userId, ana.orgId).run();
+    await consume(messages);
+    expect(hook.events().map((e) => e.url)).toEqual([`${HOOK}demoted`]);
   });
 
   it("drops a message that isn't the expected shape", async () => {

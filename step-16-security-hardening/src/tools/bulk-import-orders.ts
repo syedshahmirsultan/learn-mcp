@@ -1,5 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { needsScope } from "../auth/require-scope";
+import { confirmationInput, confirmFirst } from "../confirm";
 import { forTenant } from "../db/tenant";
 import { CsvError, fileHash, MAX_BYTES, MAX_ROWS, parseOrdersCsv, type CsvRow } from "../imports/csv";
 import { IMPORT_ROLE, sendRows, type ImportQueue } from "../imports/queue";
@@ -52,14 +54,17 @@ export function registerBulkImportOrders(server: McpServer, ctx: TenantContext, 
             "The CSV text, starting with a header row. Columns, in any order: order_date (YYYY-MM-DD), customer_email, product (exact name), quantity, and optionally unit_price (the price paid; the current list price if empty). " +
               'Example: order_date,customer_email,product,quantity,unit_price\\n2025-11-03,ayesha@khanstationers.pk,"Green Tea (100 bags)",3,680',
           ),
+        ...confirmationInput,
       }),
       outputSchema: Output,
       // It writes (not read-only), but only ADDS orders (not destructive).
       // The same file again changes nothing more (idempotent). It touches only
       // this server's own queue and database (not open-world).
+      ...needsScope("company:admin"),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    guardWrite(ctx, "bulk_import_orders", "get_import_status", async ({ csv }) => {
+    guardWrite(ctx, "bulk_import_orders", "get_import_status", async (args, call) => {
+      const { csv } = args;
       const forbidden = requiresRole(ctx, IMPORT_ROLE);
       if (forbidden) return toolError(forbidden);
 
@@ -70,6 +75,16 @@ export function registerBulkImportOrders(server: McpServer, ctx: TenantContext, 
         if (err instanceof CsvError) return toolError(`${err.message} Nothing was imported.`);
         throw err;
       }
+
+      const priced = rows.filter((r) => r.unit_price).length;
+      const dates = rows.map((r) => r.order_date).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+      const message = [
+        `Import ${count(rows.length)} from this file. Each valid row becomes one order in your company${dates.length ? `, dated ${dates[0]} to ${dates.at(-1)}` : ""}.`,
+        `${count(priced)} set${priced === 1 ? "s" : ""} the price paid. The rest use today's list price.`,
+        "No tool can change or remove imported orders. A file that was already imported is not imported again.",
+      ].join("\n");
+      const stop = await confirmFirst(ctx, call, { tool: "bulk_import_orders", args, message, word: "import" });
+      if (stop) return stop;
 
       let started: Awaited<ReturnType<typeof startImport>>;
       try {

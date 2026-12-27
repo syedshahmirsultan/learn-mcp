@@ -1,11 +1,15 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { needsScope } from "../auth/require-scope";
 import { forTenant } from "../db/tenant";
 import { importProgress, type ImportProgress } from "../imports/progress";
 import type { TenantContext } from "../tenant";
 import { guard, toolError } from "./errors";
+import { UntrustedNote } from "./inputs";
+import { marked, oneLine, UNTRUSTED } from "../untrusted";
 
 const Output = z.object({
+  untrusted_text: UntrustedNote,
   import_id: z.string(),
   started_at: z.string().describe("ISO 8601, UTC."),
   status: z
@@ -50,6 +54,7 @@ export function registerGetImportStatus(server: McpServer, ctx: TenantContext): 
         import_id: z.uuid({ error: "import_id must be the ID bulk_import_orders returned." }).optional().describe("The ID bulk_import_orders returned. Leave out for the user's most recent import."),
       }),
       outputSchema: Output,
+      ...needsScope("sales:read"),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     guard("get_import_status", async ({ import_id }: { import_id?: string }) => {
@@ -61,7 +66,7 @@ export function registerGetImportStatus(server: McpServer, ctx: TenantContext): 
             : "The user hasn't started any imports in this company. bulk_import_orders starts one.",
         );
       }
-      return { content: [{ type: "text" as const, text: describe(progress) }], structuredContent: { ...progress } };
+      return { content: [{ type: "text" as const, text: marked(describe(progress)) }], structuredContent: { untrusted_text: UNTRUSTED, ...progress } };
     }),
   );
 }
@@ -84,7 +89,7 @@ function describe(p: ImportProgress): string {
   }
   for (const f of p.failures) {
     const more = f.count > f.rows.length ? ` and ${f.count - f.rows.length} more` : "";
-    lines.push(`- Row${f.count === 1 ? "" : "s"} ${f.rows.join(", ")}${more}: ${f.reason}`);
+    lines.push(`- Row${f.count === 1 ? "" : "s"} ${f.rows.join(", ")}${more}: ${oneLine(f.reason, 300)}`);
   }
   if (p.other_failures) lines.push(`- ${p.other_failures} more failed for other reasons.`);
   if (p.finished && p.rows_failed) lines.push("To import the failed rows, correct them and send a file with only those rows, so nothing is recorded twice.");

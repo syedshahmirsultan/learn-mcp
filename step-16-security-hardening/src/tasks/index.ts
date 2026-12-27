@@ -1,5 +1,6 @@
 import { ProtocolError, ProtocolErrorCode, type McpServer, type ServerContext } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { audited } from "../audit";
 import type { ReportWorkflow } from "../reports/runs";
 import type { TenantContext } from "../tenant";
 import { logFailure } from "../tools/errors";
@@ -55,7 +56,7 @@ export function attachTasks(server: McpServer, ctx: TenantContext, workflow: Rep
   // Terminates the report's run, unless the report is already built or stopped.
   server.server.setRequestHandler("tasks/cancel", { params: TaskParams }, (params, call) =>
     answer("tasks/cancel", call, async () => {
-      await cancelReportTask(ctx, workflow, params.taskId);
+      await audited(ctx, "tasks/cancel", true, () => cancelReportTask(ctx, workflow, params.taskId));
       return {};
     }),
   );
@@ -64,7 +65,7 @@ export function attachTasks(server: McpServer, ctx: TenantContext, workflow: Rep
   // of the params and hands them over, unchecked, on call.mcpReq.
   server.server.setRequestHandler("tasks/update", { params: TaskParams }, (params, call) =>
     answer("tasks/update", call, async () => {
-      await answerReportTask(ctx, workflow, params.taskId, call.mcpReq.inputResponses);
+      await audited(ctx, "tasks/update", true, () => answerReportTask(ctx, workflow, params.taskId, call.mcpReq.inputResponses));
       return {};
     }),
   );

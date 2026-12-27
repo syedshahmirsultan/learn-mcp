@@ -1,5 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { needsScope } from "../auth/require-scope";
+import { confirmationInput, confirmFirst } from "../confirm";
 import { inviteMember, MemberError } from "../company/members";
 import { requiresRole, type TenantContext } from "../tenant";
 import { guardWrite, toolError } from "./errors";
@@ -32,15 +34,26 @@ export function registerInviteMember(server: McpServer, ctx: TenantContext): voi
           .max(254, { error: "email can be at most 254 characters." })
           .describe("The invitee's email address."),
         role: z.enum(["member", "admin"]).default("member").describe("Their role once they accept. Defaults to member."),
+        ...confirmationInput,
       }),
       outputSchema: InviteMemberOutput,
       // Adds an invitation, changes nothing existing; calling again returns the same open invitation.
+      ...needsScope("company:admin"),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    guardWrite(ctx, "invite_member", "invite_member again with the same email (it returns an open invitation instead of making a second)", async ({ email, role }) => {
+    guardWrite(ctx, "invite_member", "invite_member again with the same email (it returns an open invitation instead of making a second)", async (args, call) => {
       const forbidden = requiresRole(ctx, "admin");
       if (forbidden) return toolError(forbidden);
+      const { email, role } = args;
       try {
+        // Always asked: an invitation lets somebody read the company's sales, so
+        // it is what an instruction hidden in the data would most like to send.
+        const message =
+          role === "admin"
+            ? `Invite ${email} as an ADMIN of your company. An admin can import orders, change settings, invite people, and remove members, including you.`
+            : `Invite ${email} as a member of your company. A member can read all its sales, customers and policies, and record orders.`;
+        const stop = await confirmFirst(ctx, call, { tool: "invite_member", args, message, word: email });
+        if (stop) return stop;
         const inv = await inviteMember(ctx, email, role);
         const { invitationId: _id, ...out } = inv;
         return {

@@ -5,7 +5,7 @@ import { saveOrders } from "../src/imports/store";
 import { insertOrder, lockOrders } from "../src/sales/create-order";
 import { signUpTestUser, type TestUser } from "./auth";
 import { withOwnerDb } from "./owner-db";
-import { callTool, request, rpc } from "./rpc";
+import { callConfirmed, callTool, request, rpc } from "./rpc";
 import { envelopeOf, seedDemoInto } from "./sales";
 
 // Which events are recorded, and when: in the same transaction as the order,
@@ -28,7 +28,7 @@ async function company(monthlyTarget?: number): Promise<TestUser> {
   return user;
 }
 async function setTarget(user: TestUser, monthlyTarget: number | null) {
-  const res = await callTool("update_company_settings", { currency: "PKR", fiscalYearStartMonth: 7, salesThreshold: 1, monthlyTarget }, user.token);
+  const res = await callConfirmed("update_company_settings", { currency: "PKR", fiscalYearStartMonth: 7, salesThreshold: 1, monthlyTarget }, user.token);
   expect(res.result.isError, JSON.stringify(res)).toBeFalsy();
   return res.result;
 }
@@ -42,7 +42,7 @@ describe("the outbox", { timeout: 180_000 }, () => {
 
   it("create_order records order.created, with the envelope of the caller", async () => {
     const ana = await company();
-    const { result } = await callTool("create_order", { customerEmail: AYESHA, orderDate: "2026-01-15", items: [{ product: STAPLER, quantity: 2 }] }, ana.token);
+    const { result } = await callConfirmed("create_order", { customerEmail: AYESHA, orderDate: "2026-01-15", items: [{ product: STAPLER, quantity: 2 }] }, ana.token);
     const events = await outbox(ana);
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({
@@ -52,14 +52,14 @@ describe("the outbox", { timeout: 180_000 }, () => {
       tenant: { orgId: ana.orgId, userId: ana.userId },
     });
     // Refused before saving: no order, no event.
-    await callTool("create_order", { customerEmail: "nobody@nowhere.test", items: [{ product: STAPLER, quantity: 1 }] }, ana.token);
+    await callConfirmed("create_order", { customerEmail: "nobody@nowhere.test", items: [{ product: STAPLER, quantity: 1 }] }, ana.token);
     expect(await outbox(ana)).toHaveLength(1);
   });
 
   it("submit_draft records it too, once", async () => {
     const ana = await company();
     await callTool("add_to_draft", { customerEmail: AYESHA, items: [{ product: STAPLER, quantity: 1 }] }, ana.token);
-    const { result } = await callTool("submit_draft", {}, ana.token);
+    const { result } = await callConfirmed("submit_draft", {}, ana.token);
     expect((await outbox(ana)).map((e) => e.data.order_no)).toEqual([result.structuredContent.order_no]);
   });
 

@@ -1,6 +1,7 @@
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { needsScope } from "../auth/require-scope";
 import { beginReport } from "../reports/begin";
 import type { ReportWorkflow } from "../reports/runs";
 import type { TenantContext } from "../tenant";
@@ -52,6 +53,7 @@ export function registerStartSalesReport(server: McpServer, ctx: TenantContext, 
       // not destructive. The same user and year again returns the run already
       // in progress (idempotent). Only this server's own database and Workflow
       // (not open-world).
+      ...needsScope("sales:write"),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       // The standard MCP Apps link to the widget. Hosts without apps ignore it.
       _meta: { ui: { resourceUri: widgetUri("task-status") } },

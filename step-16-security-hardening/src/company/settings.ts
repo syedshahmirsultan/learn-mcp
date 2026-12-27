@@ -54,6 +54,9 @@ export async function getSettings(ctx: TenantContext): Promise<{ settings: Compa
   return { settings, fromCache: false };
 }
 
+/** The settings as saved, never the cached copy: for showing an admin what a change overwrites. */
+export const savedSettings = (ctx: TenantContext) => forTenant(ctx, (db) => readSettings(db, ctx.orgId), { readOnly: true });
+
 export interface SettingsChange {
   currency?: (typeof CURRENCIES)[number];
   fiscalYearStartMonth?: number;
@@ -62,7 +65,11 @@ export interface SettingsChange {
   monthlyTarget?: number | null;
 }
 
-export class SettingsIncompleteError extends Error {}
+export class SettingsIncompleteError extends Error {
+  constructor() {
+    super("This company has no settings yet, so the first update must set all three: currency, fiscalYearStartMonth and salesThreshold.");
+  }
+}
 
 /**
  * Writes the changed fields (currency, month and large-order threshold the first time), then clears the
@@ -79,9 +86,7 @@ export async function updateSettings(ctx: TenantContext, change: SettingsChange)
       monthlyTarget: change.monthlyTarget === undefined ? (current?.monthlyTarget ?? null) : change.monthlyTarget,
     };
     if (next.currency === undefined || next.fiscalYearStartMonth === undefined || next.salesThreshold === undefined) {
-      throw new SettingsIncompleteError(
-        "This company has no settings yet, so the first update must set all three: currency, fiscalYearStartMonth and salesThreshold.",
-      );
+      throw new SettingsIncompleteError();
     }
     await db.query(
       `INSERT INTO company_settings (org_id, currency, fiscal_year_start_month, sales_threshold, monthly_target, updated_by, updated_at)

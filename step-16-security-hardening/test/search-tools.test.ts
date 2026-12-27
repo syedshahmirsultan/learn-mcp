@@ -94,14 +94,18 @@ describe("search_sales_policy", () => {
         [a, mineA, b],
         [b, mineB, a],
       ] as const) {
-        // org_id isn't in the input schema; it is dropped, and ctx decides the company.
-        const res = (await callTool("search_sales_policy", { question, org_id: them.orgId, orgId: them.orgId }, me.token)).result;
+        const res = await policy(me, question);
+        expect(res.structuredContent.passages.length + Number(res.structuredContent.abstained), question).toBeGreaterThan(0);
         for (const p of res.structuredContent.passages as { text: string }[]) {
           expect(mine.has(p.text), `${question}: "${p.text}" is not one of the caller's own rules`).toBe(true);
         }
         expect(JSON.stringify(res)).not.toContain(them.orgId);
       }
     }
+    // Asking for the other company by its id is refused: the schema knows no such argument (step 16).
+    const named = (await callTool("search_sales_policy", { question: "new customer discount", org_id: b.orgId }, a.token)).result;
+    expect(named.isError).toBe(true);
+    expect(named.structuredContent).toBeUndefined();
   });
 
   it("abstains on a question the policies don't cover", async () => {
@@ -141,7 +145,7 @@ describe("find_products", () => {
 
   it("never returns another company's product", async () => {
     const { a, b } = await loaded();
-    const fromA = await products(a, { query: "padded bubble mailer envelopes for fragile goods", limit: 10, org_id: b.orgId });
+    const fromA = await products(a, { query: "padded bubble mailer envelopes for fragile goods", limit: 10 });
     expect(JSON.stringify(fromA)).not.toContain("Zbeta");
     const fromB = await products(b, { query: "padded bubble mailer envelopes for fragile goods", limit: 10 });
     expect(fromB.structuredContent.products[0].name).toBe("Zbeta Bubble Mailer");

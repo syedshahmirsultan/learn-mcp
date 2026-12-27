@@ -1,4 +1,5 @@
 import type { AuthInfo } from "@modelcontextprotocol/server";
+import { describeError } from "../redact";
 import { roleInCompany } from "../auth/create-auth";
 import { lookupPlacement } from "../db/tenant";
 import type { TenantContext } from "./context";
@@ -21,7 +22,7 @@ export interface TenantRefusal {
  */
 export async function resolveTenant(
   authDb: D1Database,
-  claims: { sub?: unknown; org_id?: unknown },
+  claims: { sub?: unknown; org_id?: unknown; azp?: unknown },
   requestId: string = crypto.randomUUID(),
 ): Promise<{ ctx: TenantContext } | { refusal: TenantRefusal }> {
   const userId = typeof claims.sub === "string" ? claims.sub : undefined;
@@ -49,11 +50,11 @@ export async function resolveTenant(
   // placement; tools see the same forTenant either way. If it can't be read,
   // never fall back to the shared tables: say the company is unavailable.
   if (placement instanceof Error) {
-    console.error("tenant placement lookup failed", { orgId, requestId, message: placement.message });
+    console.error("tenant placement lookup failed", { orgId, requestId, error: describeError(placement) });
     return { refusal: { status: 503, message: "Your company's data is unavailable right now. Try again shortly." } };
   }
   return {
-    ctx: Object.freeze({ orgId, userId, role, tier: placement.tier, placement: Object.freeze(placement), requestId }),
+    ctx: Object.freeze({ orgId, userId, role, tier: placement.tier, placement: Object.freeze(placement), requestId, ...(typeof claims.azp === "string" && { clientId: claims.azp }) }),
   };
 }
 

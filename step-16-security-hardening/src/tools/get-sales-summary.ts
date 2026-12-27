@@ -1,6 +1,7 @@
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { needsScope } from "../auth/require-scope";
 import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/tenant";
 import { markdownTable, NO_DATA_HINT } from "../sales/format";
@@ -8,10 +9,13 @@ import { hasOrders } from "../sales/has-data";
 import { salesSummary } from "../sales/summary";
 import { GROUPING_NAMES } from "../sales/totals";
 import { guard, toolError } from "./errors";
+import { orderDay, UntrustedNote } from "./inputs";
+import { marked, UNTRUSTED } from "../untrusted";
 import { widgetUri } from "../widgets/resources";
 
 const Cell = z.union([z.string(), z.number(), z.null()]);
 const SummaryOutput = z.object({
+  untrusted_text: UntrustedNote,
   groupBy: z.enum(GROUPING_NAMES),
   from: z.string().nullable(),
   to: z.string().nullable(),
@@ -22,12 +26,6 @@ const SummaryOutput = z.object({
   groups: z.number().int().describe("How many months, products or customers have sales in the range."),
   rows: z.array(z.record(z.string(), Cell)).describe("At most limit rows: products and customers by revenue, highest first; months in calendar order from the start of the range. Money is in the company's currency."),
 });
-
-const Day = (what: string) =>
-  z.iso
-    .date({ error: `${what} must be a date written YYYY-MM-DD, such as 2025-03-01.` })
-    .optional()
-    .describe(`Optional. ${what}, YYYY-MM-DD, inclusive. Leave out for no limit.`);
 
 /**
  * Read-only: sales totals grouped by month, product or customer, for a date
@@ -51,10 +49,10 @@ export function registerGetSalesSummary(server: McpServer, ctx: TenantContext): 
         "Returns the overall totals for the range and at most limit rows (products and customers highest revenue first; months from the start of the range), plus the number of groups, so a long range still fits. " +
         "Not for listing individual orders (use list_orders, a table) or entering an order (use open_order_form). " +
         "In clients that show apps the user sees the chart: pick the grouping that answers the question, and add your own one- or two-sentence reading of it rather than repeating the numbers.",
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         groupBy: z.enum(GROUPING_NAMES).describe("Group totals by month, product or customer."),
-        from: Day("First order date"),
-        to: Day("Last order date"),
+        from: orderDay("First order date"),
+        to: orderDay("Last order date"),
         limit: z
           .number({ error: "limit must be a whole number from 1 to 50." })
           .int({ error: "limit must be a whole number from 1 to 50." })
@@ -64,6 +62,7 @@ export function registerGetSalesSummary(server: McpServer, ctx: TenantContext): 
           .describe("How many rows to return, 1 to 50. Default 12 (a year of months)."),
       }),
       outputSchema: SummaryOutput,
+      ...needsScope("sales:read"),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       // The standard MCP Apps link to the widget. Hosts without apps ignore it.
       _meta: { ui: { resourceUri: widgetUri("sales-chart") } },
@@ -91,8 +90,8 @@ export function registerGetSalesSummary(server: McpServer, ctx: TenantContext): 
         text = `${heading}: ${total.orders.toLocaleString("en-US")} orders, revenue ${total.revenue.toLocaleString("en-US")}. ${shown}\n\n${markdownTable(rows)}`;
       }
       return {
-        content: [{ type: "text" as const, text }],
-        structuredContent: { groupBy, from: from ?? null, to: to ?? null, total, groups, rows },
+        content: [{ type: "text" as const, text: marked(text) }],
+        structuredContent: { untrusted_text: UNTRUSTED, groupBy, from: from ?? null, to: to ?? null, total, groups, rows },
       };
     }),
   );

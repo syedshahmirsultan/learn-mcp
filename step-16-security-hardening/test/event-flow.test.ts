@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { introspectWorkflow } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { signUpTestUser, type TestUser } from "./auth";
-import { callTool, rpc } from "./rpc";
+import { callConfirmed, callTool, rpc } from "./rpc";
 import { seedDemoInto } from "./sales";
 
 // The example flow in NOTES.md, step by step, with this test in the model's
@@ -23,7 +23,7 @@ describe("from an event to a widget or a report", { timeout: 300_000 }, () => {
   const widgetOf = async (tool: string) =>
     (await rpc(1, "tools/list", {})).result.tools.find((t: { name: string }) => t.name === tool)._meta.ui.resourceUri;
   const order = async (who: TestUser, orderDate: string) =>
-    (await callTool("create_order", { customerEmail: "ayesha@khanstationers.pk", orderDate, items: [STAPLER] }, who.token)).result.structuredContent;
+    (await callConfirmed("create_order", { customerEmail: "ayesha@khanstationers.pk", orderDate, items: [STAPLER] }, who.token)).result.structuredContent;
   const december = async (who: TestUser) =>
     (await callTool("get_sales_summary", { groupBy: "product", from: "2025-12-01", to: "2025-12-31", limit: 10 }, who.token)).result.structuredContent;
 
@@ -33,7 +33,7 @@ describe("from an event to a widget or a report", { timeout: 300_000 }, () => {
     const ana = await signUpTestUser("Flow");
     await seedDemoInto(ana.orgId);
     const before = (await december(ana)).total.revenue;
-    await callTool("update_company_settings", { currency: "PKR", fiscalYearStartMonth: 7, salesThreshold: 50_000, monthlyTarget: before + 1 }, ana.token);
+    await callConfirmed("update_company_settings", { currency: "PKR", fiscalYearStartMonth: 7, salesThreshold: 50_000, monthlyTarget: before + 1 }, ana.token);
 
     // The client starts listening, then an order crosses the target.
     const { cursor } = await poll(ana, "sales.threshold_reached", null);

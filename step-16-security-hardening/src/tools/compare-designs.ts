@@ -1,14 +1,18 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { needsScope } from "../auth/require-scope";
 import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/tenant";
 import { hasFlatSales } from "../sales/has-data";
 import { COMPARISON_NAMES, COMPARISONS } from "../sales/compare";
 import { markdownTable, NO_DATA_HINT } from "../sales/format";
 import { guard } from "./errors";
+import { UntrustedNote } from "./inputs";
+import { marked, UNTRUSTED } from "../untrusted";
 
 const Rows = z.array(z.record(z.string(), z.union([z.string(), z.number(), z.null()])));
 const CompareOutput = z.object({
+  untrusted_text: UntrustedNote,
   question: z.enum(COMPARISON_NAMES),
   title: z.string(),
   flat: Rows.describe("The answer from the flat spreadsheet, staging.flat_sales."),
@@ -31,10 +35,11 @@ export function registerCompareDesigns(server: McpServer, ctx: TenantContext): v
       description:
         `Ask one question of both the original flat spreadsheet (staging.flat_sales) and the normalized tables, and show where they disagree and why. Questions: ${menu}. ` +
         "Use it when the user asks why the database was normalized, why the old spreadsheet gave wrong or conflicting answers (for example a customer with two cities), or what update, insert or delete anomalies are. For ordinary sales numbers, use answer_business_question instead.",
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         question: z.enum(COMPARISON_NAMES).describe("Which question to ask of both designs."),
       }),
       outputSchema: CompareOutput,
+      ...needsScope("sales:read"),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     guard("compare_designs", async ({ question }) => {
@@ -52,8 +57,8 @@ export function registerCompareDesigns(server: McpServer, ctx: TenantContext): v
           ].join("\n")
         : `${c.title}\n\n${NO_DATA_HINT}`;
       return {
-        content: [{ type: "text" as const, text }],
-        structuredContent: { question, title: c.title, ...result },
+        content: [{ type: "text" as const, text: marked(text) }],
+        structuredContent: { untrusted_text: UNTRUSTED, question, title: c.title, ...result },
       };
     }),
   );

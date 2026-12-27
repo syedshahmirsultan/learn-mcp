@@ -1,4 +1,5 @@
 import { Client } from "pg";
+import { errorText } from "../redact";
 
 /**
  * Runs `fn` with a fresh connection to one business database (Neon Postgres),
@@ -39,7 +40,7 @@ export async function withDb<T>(connectionString: string, fn: (db: Client) => Pr
   // whole request. With this listener it's logged, and the query that was
   // waiting (if any) still rejects normally, so the tool can report it.
   client.on("error", (err) => {
-    console.error("[db] connection error:", err.message);
+    console.error("[db] connection error:", errorText(err));
   });
 
   await client.connect();
@@ -48,6 +49,6 @@ export async function withDb<T>(connectionString: string, fn: (db: Client) => Pr
   } finally {
     // end() can itself fail on an already-broken socket; that must not hide
     // fn's real result or error.
-    await client.end().catch((err: Error) => console.error("[db] close failed:", err.message));
+    await client.end().catch((err: Error) => console.error("[db] close failed:", errorText(err)));
   }
 }

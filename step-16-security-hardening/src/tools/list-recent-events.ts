@@ -1,14 +1,18 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { needsScope } from "../auth/require-scope";
 import { forTenant } from "../db/tenant";
 import { EVENTS, type EventName } from "../events/definitions";
 import { fromCursor, occurrence, recentEvents, toCursor } from "../events/outbox";
 import type { TenantContext } from "../tenant";
 import { guard, toolError } from "./errors";
+import { UntrustedNote } from "./inputs";
+import { marked, UNTRUSTED } from "../untrusted";
 
 const NAMES = EVENTS.map((e) => e.name) as [EventName, ...EventName[]];
 
 const Output = z.object({
+  untrusted_text: UntrustedNote,
   events: z
     .array(
       z.object({
@@ -43,7 +47,10 @@ export function registerListRecentEvents(server: McpServer, ctx: TenantContext):
         "An event is a snapshot of the moment it happened. For the current figures or an order's details, call list_orders (with order_no) or get_sales_summary.",
       inputSchema: z.strictObject({
         name: z.enum(NAMES, { error: `name must be ${NAMES.join(" or ")}.` }).optional().describe("Optional. Only this kind of event."),
-        after: z.string().max(200).optional().describe("Optional. The cursor from an earlier call, to get only newer events."),
+        after: z
+          .string()
+          .regex(/^c[0-9]{1,15}$/, { error: "after must be a cursor from an earlier list_recent_events call, unchanged. Leave it out for the latest events." })
+          .optional().describe("Optional. The cursor from an earlier call, to get only newer events."),
         limit: z
           .number({ error: "limit must be a whole number from 1 to 50." })
           .int({ error: "limit must be a whole number from 1 to 50." })
@@ -53,6 +60,7 @@ export function registerListRecentEvents(server: McpServer, ctx: TenantContext):
           .describe("How many events to return, 1 to 50. Default 10."),
       }),
       outputSchema: Output,
+      ...needsScope("sales:read"),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     guard("list_recent_events", async ({ name, after, limit }: { name?: EventName; after?: string; limit: number }) => {
@@ -65,7 +73,7 @@ export function registerListRecentEvents(server: McpServer, ctx: TenantContext):
       const lines = [found.length ? `${found.length} event${found.length === 1 ? "" : "s"}, the newest last:` : after === undefined ? "No events yet." : "Nothing new since that cursor."];
       for (const e of found) lines.push(`- ${e.timestamp} ${e.name} ${JSON.stringify(e.data)} (eventId ${e.eventId})`);
       lines.push(hasMore ? `There are more: call again with after "${cursor}".` : `For newer events later, pass after "${cursor}".`);
-      return { content: [{ type: "text" as const, text: lines.join("\n") }], structuredContent: { events: found, cursor, has_more: hasMore } };
+      return { content: [{ type: "text" as const, text: marked(lines.join("\n")) }], structuredContent: { untrusted_text: UNTRUSTED, events: found, cursor, has_more: hasMore } };
     }),
   );
 }

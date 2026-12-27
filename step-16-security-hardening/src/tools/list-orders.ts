@@ -1,24 +1,15 @@
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { needsScope } from "../auth/require-scope";
 import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/tenant";
 import { markdownTable } from "../sales/format";
 import { BadCursorError, listOrders } from "../sales/orders";
 import { guard, toolError } from "./errors";
+import { lineOf, orderDay, UntrustedNote } from "./inputs";
+import { marked, UNTRUSTED } from "../untrusted";
 import { widgetUri } from "../widgets/resources";
-
-const Day = (what: string) =>
-  z.iso
-    .date({ error: `${what} must be a date written YYYY-MM-DD, such as 2025-03-01.` })
-    .describe(`Optional. ${what}, YYYY-MM-DD, inclusive.`);
-
-const SearchText = (what: string) =>
-  z
-    .string()
-    .trim()
-    .min(2, { error: `${what} must be at least 2 characters.` })
-    .max(80, { error: `${what} can be at most 80 characters.` });
 
 const Order = z.object({
   order_no: z.string(),
@@ -34,6 +25,7 @@ const Order = z.object({
 const ListOrdersOutput = z.object({
   orders: z.array(Order),
   nextCursor: z.string().nullable().describe("Pass as cursor to get the next page; null when there are no more orders."),
+  untrusted_text: UntrustedNote,
   matching: z.object({
     orders: z.number().int().describe("How many orders match the filters in all, across every page."),
     revenue: z.number().describe("The revenue of all matching orders, across every page."),
@@ -65,20 +57,19 @@ export function registerListOrders(server: McpServer, ctx: TenantContext): void 
         "Each call returns one page plus the number and revenue of ALL matching orders, so you can answer 'how many' or 'how much' without paging. Only fetch the next page (pass nextCursor back as cursor, with the same filters) when the user asks for more; the table also has its own Load more button. " +
         "Not for totals, trends or rankings (use get_sales_summary, which draws a chart), and not for entering a new order (use open_order_form). " +
         "In clients that show apps the user sees the table, so don't repeat every row in your reply: summarise, or answer the question asked.",
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         order_no: z
           .string()
           .trim()
-          .min(1, { error: "order_no can't be empty. Leave it out to list every order." })
-          .max(40, { error: "order_no can be at most 40 characters." })
+          .regex(/^[A-Za-z0-9-]{1,40}$/, { error: "order_no must be an order number such as SO-1120: letters, digits and dashes, at most 40. Leave it out to list every order." })
           .optional()
           .describe("Optional. Only the order with exactly this number, e.g. SO-1120. Use it to look up the order an order.created event names."),
-        from: Day("First order date").optional(),
-        to: Day("Last order date").optional(),
-        customer: SearchText("customer")
+        from: orderDay("First order date"),
+        to: orderDay("Last order date"),
+        customer: lineOf("customer", 2, 80)
           .optional()
           .describe("Optional. Only orders from customers whose name or email contains this text, any case, e.g. 'mariam' or 'khanstationers.pk'."),
-        product: SearchText("product")
+        product: lineOf("product", 2, 80)
           .optional()
           .describe("Optional. Only orders with at least one product whose name contains this text, any case, e.g. 'green tea'."),
         limit: z
@@ -90,11 +81,12 @@ export function registerListOrders(server: McpServer, ctx: TenantContext): void 
           .describe("Orders per page, 1 to 50. Default 20."),
         cursor: z
           .string()
-          .max(200, { error: "cursor is too long: pass back the nextCursor from the previous call unchanged." })
+          .regex(/^[A-Za-z0-9_-]{1,200}$/, { error: "That cursor can't be used here: pass back the nextCursor from the previous call unchanged, or leave it out." })
           .optional()
           .describe("Optional. The nextCursor from the previous list_orders call, to get the next page. Leave it out for the first page."),
       }),
       outputSchema: ListOrdersOutput,
+      ...needsScope("sales:read"),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       // The standard MCP Apps link to the widget. Hosts without apps ignore it.
       _meta: { ui: { resourceUri: widgetUri("orders-table") } },
@@ -125,8 +117,8 @@ export function registerListOrders(server: McpServer, ctx: TenantContext): void 
       if (orders.length) lines.push("", markdownTable(orders as unknown as Record<string, string | number>[]));
       if (nextCursor) lines.push("", `More orders: call list_orders again with the same filters and cursor "${nextCursor}".`);
       return {
-        content: [{ type: "text" as const, text: lines.join("\n") }],
-        structuredContent: { orders, nextCursor, matching },
+        content: [{ type: "text" as const, text: marked(lines.join("\n")) }],
+        structuredContent: { untrusted_text: UNTRUSTED, orders, nextCursor, matching },
       };
     }),
   );

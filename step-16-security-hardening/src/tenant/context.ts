@@ -17,6 +17,9 @@ import type { CompanyRole } from "../auth/create-auth";
  * - placement: the tier plus, for a dedicated company, its database binding.
  *              Only the tenant router reads it.
  * - requestId: one ID per request, for logs and background work.
+ * - clientId:  the app the token was made for, for the audit log only. The
+ *              app chose or was given this ID when it registered, so it says
+ *              which connection made a call, not that the app is trustworthy.
  */
 export type Tier = "shared" | "dedicated";
 
@@ -35,6 +38,7 @@ export interface TenantContext {
   readonly tier: Tier;
   readonly placement: Placement;
   readonly requestId: string;
+  readonly clientId?: string;
 }
 
 /**

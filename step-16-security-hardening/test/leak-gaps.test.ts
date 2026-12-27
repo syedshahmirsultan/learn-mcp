@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { withDb } from "../src/db/client";
 import { logFailure } from "../src/tools/errors";
 import { withOwnerDb } from "./owner-db";
-import { callTool } from "./rpc";
+import { callConfirmed } from "./rpc";
 import { B_EMAIL, B_PRODUCT, twoCompanies } from "./two-companies";
 
 /**
@@ -29,8 +29,8 @@ describe("row-level security is on, forced, and the same on every company table"
     );
     // 10 sales and staging tables, plus tenants (0008), company_settings (0010),
     // policy_documents and policy_passages (0011), company_playbook (0013), imports (0015), import_rows (0016)
-    // sales_reports (0017) and event_outbox (0019).
-    expect(rows.length).toBe(19);
+    // sales_reports (0017), event_outbox (0019) and audit_log (0021).
+    expect(rows.length).toBe(20);
     for (const r of rows) {
       expect({ table: r.table, enabled: r.enabled, forced: r.forced }).toEqual({ table: r.table, enabled: true, forced: true });
       // Exactly one policy, for every command and every role, with the same
@@ -84,7 +84,7 @@ describe("what row-level security doesn't cover (lesson 19.10)", () => {
 
   it("'not found' is identical whether the row is missing or belongs to another company", async () => {
     const { a } = await twoCompanies();
-    const text = async (args: object) => (await callTool("create_order", args, a.token)).result.content[0].text as string;
+    const text = async (args: object) => (await callConfirmed("create_order", args, a.token)).result.content[0].text as string;
     const item = [{ product: "Stapler Heavy Duty", quantity: 1 }];
 
     const othersCustomer = await text({ customerEmail: B_EMAIL, items: item });

@@ -1,13 +1,18 @@
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { needsScope } from "../auth/require-scope";
 import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/tenant";
 import { orderFormOptions } from "../sales/order-form";
+import { CustomerEmail, Line } from "./create-order";
 import { guard } from "./errors";
+import { UntrustedNote } from "./inputs";
+import { marked, oneLine, UNTRUSTED } from "../untrusted";
 import { widgetUri } from "../widgets/resources";
 
 const OpenOrderFormOutput = z.object({
+  untrusted_text: UntrustedNote,
   customers: z.array(z.object({ name: z.string(), email: z.string(), city: z.string() })),
   products: z.array(z.object({ name: z.string(), category: z.string(), list_price: z.number() })),
   truncated: z.boolean().describe("True when the company has more customers or products than the form lists."),
@@ -38,24 +43,17 @@ export function registerOpenOrderForm(server: McpServer, ctx: TenantContext): vo
         "This tool saves nothing; the order is only recorded when the user presses Create order in the form, which calls create_order. " +
         "If the user has already given the customer, every product and quantity, and confirmed them, call create_order directly instead. Not for looking at orders (list_orders) or totals (get_sales_summary). " +
         "Clients without apps get the customers and products as text: then ask the user for the details and call create_order.",
-      inputSchema: z.object({
-        customerEmail: z
-          .email({ error: "customerEmail must be an email address." })
-          .max(254)
-          .optional()
+      inputSchema: z.strictObject({
+        customerEmail: CustomerEmail.optional()
           .describe("Optional. The customer to preselect, by email, if the user named one."),
         items: z
-          .array(
-            z.object({
-              product: z.string().trim().min(1).max(120).describe("A product name the user mentioned."),
-              quantity: z.number().int().min(1).max(10_000),
-            }),
-          )
-          .max(20)
+          .array(Line, { error: "items must be a list of { product, quantity }." })
+          .max(20, { error: "An order can have at most 20 items." })
           .optional()
           .describe("Optional. Products and quantities the user already mentioned, to fill in the form."),
       }),
       outputSchema: OpenOrderFormOutput,
+      ...needsScope("sales:read"),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       _meta: { ui: { resourceUri: widgetUri("order-form") } },
     },
@@ -67,8 +65,8 @@ export function registerOpenOrderForm(server: McpServer, ctx: TenantContext): vo
           ? "This company has no products yet, so there's nothing to order."
           : `Opened the order form: ${options.customers.length} customers and ${options.products.length} products to choose from${options.truncated ? " (lists cut short)" : ""}. ` +
             "Nothing is saved until the user presses Create order. " +
-            `Products and list prices: ${options.products.map((p) => `${p.name} (${p.list_price})`).join("; ")}.`;
-      return { content: [{ type: "text" as const, text }], structuredContent: { ...options, prefill } };
+            `Products and list prices: ${options.products.map((p) => `${oneLine(p.name)} (${p.list_price})`).join("; ")}.`;
+      return { content: [{ type: "text" as const, text: marked(text) }], structuredContent: { untrusted_text: UNTRUSTED, ...options, prefill } };
     }),
   );
 }

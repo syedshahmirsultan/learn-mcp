@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { tenantKey } from "../src/tenant";
 import { accessTokenFor, signUpTestUser, type TestUser } from "./auth";
 import { withOwnerDb } from "./owner-db";
-import { callTool, request } from "./rpc";
+import { callConfirmed, callTool, request } from "./rpc";
 
 // Company settings, list_my_companies, and inviting and removing members.
 
@@ -53,22 +53,22 @@ describe("company settings", () => {
 
   it("an admin sets all three the first time, then changes one", async () => {
     const ana = await signUpTestUser("Ana");
-    const partial = await callTool("update_company_settings", { currency: "PKR" }, ana.token);
+    const partial = await callConfirmed("update_company_settings", { currency: "PKR" }, ana.token);
     expect(partial.result.isError).toBe(true);
     expect(partial.result.content[0].text).toMatch(/all three/);
 
-    const first = await callTool("update_company_settings", { currency: "PKR", fiscalYearStartMonth: 7, salesThreshold: 50000 }, ana.token);
+    const first = await callConfirmed("update_company_settings", { currency: "PKR", fiscalYearStartMonth: 7, salesThreshold: 50000 }, ana.token);
     expect(first.result.isError, JSON.stringify(first.result.content)).toBeFalsy();
     expect(first.result.structuredContent.settings).toMatchObject({ currency: "PKR", fiscalYearStartMonth: 7, salesThreshold: 50000 });
 
-    await callTool("update_company_settings", { salesThreshold: 75000.5 }, ana.token);
+    await callConfirmed("update_company_settings", { salesThreshold: 75000.5 }, ana.token);
     const got = await callTool("get_company_settings", {}, ana.token);
     expect(got.result.structuredContent.settings).toMatchObject({ currency: "PKR", fiscalYearStartMonth: 7, salesThreshold: 75000.5 });
   });
 
   it("the monthly target is optional, and null removes it", async () => {
     const ana = await signUpTestUser("Ana");
-    const set = async (change: object) => (await callTool("update_company_settings", change, ana.token)).result;
+    const set = async (change: object) => (await callConfirmed("update_company_settings", change, ana.token)).result;
     const first = await set({ currency: "PKR", fiscalYearStartMonth: 7, salesThreshold: 50000 });
     expect(first.structuredContent.settings.monthlyTarget).toBeNull();
     expect((await set({ monthlyTarget: 500000.5 })).content[0].text).toContain("monthly sales target 500000.5 PKR");
@@ -77,19 +77,20 @@ describe("company settings", () => {
     expect((await set({ monthlyTarget: 0 })).isError).toBe(true);
     expect((await set({ monthlyTarget: null })).structuredContent.settings.monthlyTarget).toBeNull();
     expect((await callTool("get_company_settings", {}, ana.token)).result.content[0].text).toContain("no monthly sales target");
-  });
+    // Eleven calls, since each change is asked about first, each with its own connections to Neon.
+  }, 180_000);
 
   it("caches under org:<orgId>:settings and clears the cache on update", async () => {
     const ana = await signUpTestUser("Ana");
     const key = tenantKey(ana, "settings");
     expect(key).toBe(`org:${ana.orgId}:settings`);
-    await callTool("update_company_settings", { currency: "USD", fiscalYearStartMonth: 1, salesThreshold: 1000 }, ana.token);
+    await callConfirmed("update_company_settings", { currency: "USD", fiscalYearStartMonth: 1, salesThreshold: 1000 }, ana.token);
     expect(await env.SETTINGS_CACHE.get(key)).toBeNull(); // cleared by the update
 
     await callTool("get_company_settings", {}, ana.token);
     expect(JSON.parse((await env.SETTINGS_CACHE.get(key))!)).toMatchObject({ settings: { currency: "USD" } });
 
-    await callTool("update_company_settings", { currency: "EUR" }, ana.token);
+    await callConfirmed("update_company_settings", { currency: "EUR" }, ana.token);
     expect(await env.SETTINGS_CACHE.get(key)).toBeNull();
     expect((await callTool("get_company_settings", {}, ana.token)).result.structuredContent.settings.currency).toBe("EUR");
   });
@@ -100,12 +101,12 @@ describe("company settings", () => {
     const cy = await join(await signUpTestUser("Cy"), ana, "member");
     const change = { currency: "GBP", fiscalYearStartMonth: 4, salesThreshold: 10 };
 
-    const asMember = await callTool("update_company_settings", change, cy.token);
+    const asMember = await callConfirmed("update_company_settings", change, cy.token);
     expect(asMember.result.isError).toBe(true);
     expect(asMember.result.content[0].text).toMatch(/^403 Forbidden/);
 
     await env.AUTH_DB.prepare("UPDATE member SET role = 'member' WHERE userId = ?1 AND organizationId = ?2").bind(bo.userId, ana.orgId).run();
-    const demoted = await callTool("update_company_settings", change, bo.token);
+    const demoted = await callConfirmed("update_company_settings", change, bo.token);
     expect(demoted.result.content[0].text).toMatch(/^403 Forbidden/);
 
     // Members can still read them.
@@ -115,11 +116,11 @@ describe("company settings", () => {
 
   it("are one company's own: another company sees neither the row nor the cache", async () => {
     const [ana, bo] = await Promise.all([signUpTestUser("Ana"), signUpTestUser("Bo")]);
-    await callTool("update_company_settings", { currency: "AED", fiscalYearStartMonth: 1, salesThreshold: 5 }, ana.token);
+    await callConfirmed("update_company_settings", { currency: "AED", fiscalYearStartMonth: 1, salesThreshold: 5 }, ana.token);
     await callTool("get_company_settings", {}, ana.token); // fills Ana's cache
     expect((await callTool("get_company_settings", {}, bo.token)).result.structuredContent.settings).toBeNull();
     // A company argument is refused outright (the schema allows no extra fields).
-    const smuggled = await callTool("update_company_settings", { currency: "SAR", org_id: bo.orgId }, ana.token);
+    const smuggled = await callConfirmed("update_company_settings", { currency: "SAR", org_id: bo.orgId }, ana.token);
     expect(smuggled.result.isError).toBe(true);
     expect((await callTool("get_company_settings", {}, bo.token)).result.structuredContent.settings).toBeNull();
   });
@@ -129,7 +130,7 @@ describe("company settings", () => {
     await withOwnerDb((db) =>
       db.query("INSERT INTO tenants (org_id, tier, db_binding, reason) VALUES ($1, 'dedicated', 'HYPERDRIVE_ENTERPRISE_1', 'test')", [ed.orgId]),
     );
-    await callTool("update_company_settings", { currency: "USD", fiscalYearStartMonth: 1, salesThreshold: 1 }, ed.token);
+    await callConfirmed("update_company_settings", { currency: "USD", fiscalYearStartMonth: 1, salesThreshold: 1 }, ed.token);
     const count = (database: "shared" | "enterprise") =>
       withOwnerDb(async (db) => (await db.query("SELECT count(*)::int AS n FROM company_settings WHERE org_id = $1", [ed.orgId])).rows[0].n, database);
     expect(await count("enterprise")).toBe(1);
@@ -155,22 +156,22 @@ describe("invite_member", () => {
   it("is admin-only", async () => {
     const ana = await signUpTestUser("Ana");
     const cy = await join(await signUpTestUser("Cy"), ana, "member");
-    const res = await callTool("invite_member", { email: "new.person@example.com" }, cy.token);
+    const res = await callConfirmed("invite_member", { email: "new.person@example.com" }, cy.token);
     expect(res.result.content[0].text).toMatch(/^403 Forbidden/);
   });
 
   it("returns a link, and the same open invitation when called again", async () => {
     const ana = await signUpTestUser("Ana");
-    const first = await callTool("invite_member", { email: "New.Person@Example.com", role: "admin" }, ana.token);
+    const first = await callConfirmed("invite_member", { email: "New.Person@Example.com", role: "admin" }, ana.token);
     expect(first.result.structuredContent).toMatchObject({ email: "new.person@example.com", role: "admin", alreadyPending: false });
     expect(first.result.structuredContent.acceptUrl).toMatch(/^http:\/\/localhost:8787\/accept-invitation\?id=/);
-    const again = await callTool("invite_member", { email: "new.person@example.com" }, ana.token);
+    const again = await callConfirmed("invite_member", { email: "new.person@example.com" }, ana.token);
     expect(again.result.structuredContent).toMatchObject({ alreadyPending: true, acceptUrl: first.result.structuredContent.acceptUrl });
   });
 
   it("refuses to invite someone who is already a member", async () => {
     const ana = await signUpTestUser("Ana");
-    const res = await callTool("invite_member", { email: await emailOf(ana) }, ana.token);
+    const res = await callConfirmed("invite_member", { email: await emailOf(ana) }, ana.token);
     expect(res.result.isError).toBe(true);
     expect(res.result.content[0].text).toMatch(/already a member/);
   });
@@ -180,7 +181,7 @@ describe("invite_member", () => {
     const dee = await signUpTestUser("Dee");
     const eve = await signUpTestUser("Eve");
     const deeEmail = await emailOf(dee);
-    const inv = await callTool("invite_member", { email: deeEmail }, ana.token);
+    const inv = await callConfirmed("invite_member", { email: deeEmail }, ana.token);
     const id = idFromUrl(inv.result.structuredContent.acceptUrl);
 
     // Dee, email not verified yet: refused.
@@ -213,7 +214,7 @@ describe("remove_member", () => {
     const bo = await join(await signUpTestUser("Bo"), ana, "member");
     expect((await callTool("whoami", {}, bo.token)).result.structuredContent.orgId).toBe(ana.orgId);
 
-    const res = await callTool("remove_member", { email: await emailOf(bo) }, ana.token);
+    const res = await callConfirmed("remove_member", { email: await emailOf(bo) }, ana.token);
     expect(res.result.isError, JSON.stringify(res.result.content)).toBeFalsy();
     expect(res.result.structuredContent).toMatchObject({ role: "member" });
     expect((await request(1, "tools/list", {}, undefined, bo.token)).status).toBe(403);
@@ -232,7 +233,7 @@ describe("remove_member", () => {
         `INSERT INTO oauthConsent (id, clientId, userId, referenceId, scopes, createdAt, updatedAt) VALUES (?1, 'client-' || ?2, ?2, ?3, 'openid', ?4, ?4)`,
       ).bind(crypto.randomUUID(), bo.userId, ref, now).run();
     }
-    await callTool("remove_member", { email: await emailOf(bo) }, ana.token);
+    await callConfirmed("remove_member", { email: await emailOf(bo) }, ana.token);
     const { results } = await env.AUTH_DB.prepare("SELECT referenceId FROM oauthConsent WHERE userId = ?1").bind(bo.userId).all();
     expect(results).toEqual([{ referenceId: bo.orgId }]);
   });
@@ -242,10 +243,10 @@ describe("remove_member", () => {
     const bo = await signUpTestUser("Bo"); // in his own company, not Ana's
     const cy = await join(await signUpTestUser("Cy"), ana, "member");
 
-    expect((await callTool("remove_member", { email: await emailOf(ana) }, cy.token)).result.content[0].text).toMatch(/^403 Forbidden/);
-    expect((await callTool("remove_member", { email: await emailOf(ana) }, ana.token)).result.content[0].text).toMatch(/can't remove yourself/);
-    const outside = await callTool("remove_member", { email: await emailOf(bo) }, ana.token);
-    const unknown = await callTool("remove_member", { email: "nobody@nowhere.example" }, ana.token);
+    expect((await callConfirmed("remove_member", { email: await emailOf(ana) }, cy.token)).result.content[0].text).toMatch(/^403 Forbidden/);
+    expect((await callConfirmed("remove_member", { email: await emailOf(ana) }, ana.token)).result.content[0].text).toMatch(/can't remove yourself/);
+    const outside = await callConfirmed("remove_member", { email: await emailOf(bo) }, ana.token);
+    const unknown = await callConfirmed("remove_member", { email: "nobody@nowhere.example" }, ana.token);
     expect(outside.result.content[0].text.replace(/\S+@\S+/, "X")).toBe(unknown.result.content[0].text.replace(/\S+@\S+/, "X"));
     expect(await isMember(bo.userId, bo.orgId)).toBe(true); // untouched
   });

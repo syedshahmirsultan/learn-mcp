@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { forTenant } from "../../src/db/tenant";
 import { tenantKey } from "../../src/tenant";
 import { withOwnerDb } from "../owner-db";
-import { callTool } from "../rpc";
+import { callConfirmed, callTool } from "../rpc";
 import { companies, expectNoneOf } from "./companies";
 
 // Setting up the two companies (sales data, policies, vectors, in two
@@ -18,7 +18,11 @@ beforeAll(async () => {
 const SHARED = { tier: "shared" } as const;
 const DEDICATED = { tier: "dedicated", binding: "HYPERDRIVE_ENTERPRISE_1" } as const;
 
-/** Every table that holds company rows (it has org_id), read from the catalog so a new table is covered too. */
+/**
+ * Every table that holds company rows (it has org_id) and that the server may
+ * read, read from the catalog so a new table is covered too. The one it may
+ * not read at all is the audit log (test/audit-log.test.ts).
+ */
 async function companyTables(database: "shared" | "enterprise"): Promise<string[]> {
   return withOwnerDb(async (db) => {
     const { rows } = await db.query<{ t: string }>(
@@ -26,6 +30,7 @@ async function companyTables(database: "shared" | "enterprise"): Promise<string[
          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE c.relkind = 'r' AND n.nspname IN ('public', 'staging')
           AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'org_id' AND NOT a.attisdropped)
+          AND (c.relname <> 'audit_log' OR has_any_column_privilege('stockroom_app', c.oid, 'SELECT'))
         ORDER BY 1`,
     );
     return rows.map((r) => r.t);
@@ -49,7 +54,7 @@ describe("KV keys", () => {
     };
     const before = await snapshot();
     await callTool("get_company_settings", {}, a.admin.token);
-    await callTool("update_company_settings", { currency: "PKR", fiscalYearStartMonth: 7, salesThreshold: 1 }, a.admin.token);
+    await callConfirmed("update_company_settings", { currency: "PKR", fiscalYearStartMonth: 7, salesThreshold: 1 }, a.admin.token);
     await callTool("get_company_settings", {}, a.member.token);
     expect(await snapshot()).toEqual(before);
   });

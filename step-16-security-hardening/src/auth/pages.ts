@@ -20,6 +20,8 @@
  * as `oauth_query`, so Better Auth can resume the same authorization.
  */
 
+import { SCOPE_TEXT, SIGN_IN_SCOPE_TEXT } from "./scopes";
+
 export const LOGIN_PAGE = "/sign-in";
 export const COMPANY_PAGE = "/select-company";
 export const CONSENT_PAGE = "/consent";
@@ -137,15 +139,22 @@ const COMPANY_HTML = page(
 
 const CONSENT_HTML = page(
   "Allow access?",
-  `<h1>Allow <span id="client">this app</span> to read your sales data?</h1>
-  <p>It will be able to read the sales data of <strong id="company">your company</strong>, as you. It can't change anything.</p>
+  `<h1>Allow <span id="client">this app</span> to use Stockroom sales?</h1>
+  <p>It will act as you in <strong id="company">your company</strong>, and it will be able to:</p>
+  <ul id="scopes"></ul>
+  <p class="muted">It can never do more than you can. The app chose the name shown above itself, and we haven't checked it. <span id="client-host"></span></p>
   <p class="muted">After you allow it, you'll be sent back to <code id="redirect-host">?</code>.</p>
   <p id="loopback" class="warn" hidden>This app runs on your own computer (it uses a localhost address). Only allow it if you started this connection yourself.</p>
-  <p class="muted">Requested access: <span id="scopes"></span></p>
   <button id="allow">Allow</button> <button id="deny">Deny</button>`,
   `
   const params = new URLSearchParams(location.search);
-  document.getElementById("scopes").textContent = (params.get("scope") || "").split(" ").join(", ") || "basic profile";
+  // Say what each requested scope allows. A scope we have no words for is shown by its name.
+  const text = ${JSON.stringify({ ...SCOPE_TEXT, ...SIGN_IN_SCOPE_TEXT })};
+  for (const scope of (params.get("scope") || "").split(" ").filter(Boolean)) {
+    const item = document.createElement("li");
+    item.textContent = Object.hasOwn(text, scope) ? text[scope] : scope;
+    document.getElementById("scopes").append(item);
+  }
   // The MCP spec asks consent screens to show where the user will be sent back to.
   try {
     const host = new URL(params.get("redirect_uri") || "").hostname;
@@ -155,11 +164,29 @@ const CONSENT_HTML = page(
   api("/oauth2/public-client?client_id=" + encodeURIComponent(params.get("client_id") || ""))
     .then((c) => { if (c.client_name) document.getElementById("client").textContent = c.client_name; })
     .catch(() => {});
-  api("/organization/get-full-organization")
-    .then((o) => { if (o && o.name) document.getElementById("company").textContent = o.name; })
-    .catch(() => {});
+  // An app identified by a web address is described by that site, which a
+  // look-alike can't use. One that registered itself has nothing we can show.
+  const clientId = params.get("client_id") || "";
+  document.getElementById("client-host").textContent = clientId.startsWith("https://")
+    ? "Its description comes from " + new URL(clientId).hostname + "."
+    : "It has no web address that shows who made it.";
+  // The company is the one this browser session has chosen. Another tab can
+  // change that, so ask again before allowing: what is approved must be what
+  // the page shows.
+  let shown;
+  const chosen = async () => ((await api("/get-session")) || {}).session?.activeOrganizationId;
+  Promise.all([chosen(), api("/organization/list")]).then(([id, companies]) => {
+    const company = companies.find((c) => c.id === id);
+    if (!company) throw new Error("No company is chosen. Go back to the app and connect again.");
+    shown = id;
+    document.getElementById("company").textContent = company.name;
+  }).catch(showError);
   async function answer(accept) {
-    try { follow(await api("/oauth2/consent", { accept, oauth_query: oauthQuery() })); }
+    try {
+      if (accept && (!shown || (await chosen()) !== shown)) {
+        throw new Error("The company changed in another tab. Go back to the app and connect again.");
+      }
+      follow(await api("/oauth2/consent", { accept, oauth_query: oauthQuery() })); }
     catch (err) { showError(err); }
   }
   document.getElementById("allow").addEventListener("click", () => answer(true));

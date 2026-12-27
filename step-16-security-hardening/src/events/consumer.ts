@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { roleInCompany } from "../auth/create-auth";
-import { forTenant, lookupPlacement } from "../db/tenant";
+import { forService } from "../db/tenant";
 import { companyEvents } from "../state";
-import type { TenantEnvelope } from "../tenant/context";
+import { asService, EventPublisherInput, TenantEnvelopeInput, type ServiceEnvelope } from "../tenant/service";
 import { logFailure } from "../tools/errors";
 import { eventsAfter, findEvent, occurrence, toCursor } from "./outbox";
 import type { EventMessage } from "./queue";
@@ -17,6 +17,11 @@ import { sendTerminated, sendWebhook } from "./webhook";
  * AT LEAST ONCE: a message can arrive twice, and a try can break off anywhere.
  * Each step can therefore run again without harm, and a repeated webhook has
  * the same webhook-id and eventId, so the receiver can drop it.
+ *
+ * WHO ACTS: publishing has no person behind it, so it runs as the
+ * event-publisher service, which can read the outbox and nothing else.
+ * Delivering is done for the SUBSCRIBER, whose membership is checked right
+ * before each webhook is sent. Reading the event for it uses the same service.
  */
 
 /** Seconds to wait after the 1st, 2nd, 3rd and 4th failed try: five tries in about 8 minutes. */
@@ -27,23 +32,21 @@ const EVENTS_PER_READ = 100;
 const MESSAGES_PER_SEND = 100;
 
 /** Checked again on arrival: a message is data, and an older version of the Worker may have sent it. */
-const Tenant = z.object({ orgId: z.string().min(1), userId: z.string().min(1), requestId: z.string().min(1) });
 const Message = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("publish"), tenant: Tenant }),
-  z.object({ kind: z.literal("deliver"), tenant: Tenant, subscriptionId: z.string().min(1), eventId: z.uuid() }),
+  z.strictObject({ kind: z.literal("publish"), tenant: EventPublisherInput }),
+  z.strictObject({ kind: z.literal("deliver"), tenant: TenantEnvelopeInput, subscriptionId: z.string().min(1).max(100), eventId: z.uuid() }),
 ]) satisfies z.ZodType<EventMessage>;
 type Deliver = Extract<EventMessage, { kind: "deliver" }>;
 
 type SendingQueue = Pick<Queue<EventMessage>, "sendBatch">;
 
 /** Reads the company's new events and puts one deliver message on the queue for each subscription they match. */
-async function publish(tenant: TenantEnvelope, queue: SendingQueue): Promise<void> {
-  const company = companyEvents(tenant);
+async function publish(publisher: ServiceEnvelope<"event-publisher">, queue: SendingQueue): Promise<void> {
+  const company = companyEvents(publisher);
   for (;;) {
     const after = await company.nextAfter();
     if (after === null) return; // nobody is subscribed; the events stay in the outbox for polling
-    const placement = await lookupPlacement(tenant.orgId);
-    const events = await forTenant({ orgId: tenant.orgId, placement }, (db) => eventsAfter(db, tenant.orgId, after, EVENTS_PER_READ), { readOnly: true });
+    const events = await forService(publisher, (db) => eventsAfter(db, publisher.orgId, after, EVENTS_PER_READ), { readOnly: true });
 
     // If this breaks off before markQueued, the next publish gets the same
     // deliveries from plan() and sends their messages again.
@@ -69,8 +72,7 @@ async function deliver(authDb: D1Database, message: Deliver, attempt: number): P
   if (claim.status === "gone") return null;
   if (claim.status === "busy") return delay ?? 30;
 
-  const placement = await lookupPlacement(orgId);
-  const event = await forTenant({ orgId, placement }, (db) => findEvent(db, orgId, message.eventId), { readOnly: true });
+  const event = await forService(asService("event-publisher", message.tenant), (db) => findEvent(db, orgId, message.eventId), { readOnly: true });
   if (!event) {
     console.error("event delivery dropped: this company has no such event", { ...message.tenant, eventId: message.eventId });
     await company.failed(message, null, true);

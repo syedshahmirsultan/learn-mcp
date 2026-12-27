@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TenantEnvelopeInput } from "../tenant/service";
 
 /**
  * The sales report's shapes, and combine(): how the pages' partial totals
@@ -7,10 +8,10 @@ import { z } from "zod";
  */
 
 /** What starts a report: the Workflow's params (src/reports/workflow.ts). */
-export const ReportParams = z.object({
+export const ReportParams = z.strictObject({
   // The step 7 tenant envelope, from the verified token of the call that
   // started the report. It carries no role: the Workflow looks it up again.
-  tenant: z.object({ orgId: z.string().min(1), userId: z.string().min(1), requestId: z.string().min(1) }),
+  tenant: TenantEnvelopeInput,
   // Also the Workflow instance's ID.
   reportId: z.uuid(),
   year: z.number().int().min(2000).max(2100),
@@ -28,9 +29,9 @@ export type ReportParams = z.input<typeof ReportParams>;
  * checked again in the publish step.
  */
 export const APPROVAL_EVENT = "report-approved";
-export const ApprovalEvent = z.object({
-  approverUserId: z.string().min(1),
-  requestId: z.string().min(1),
+export const ApprovalEvent = z.strictObject({
+  approverUserId: TenantEnvelopeInput.shape.userId,
+  requestId: TenantEnvelopeInput.shape.requestId,
 });
 export type ApprovalEvent = z.infer<typeof ApprovalEvent>;
 
@@ -40,12 +41,7 @@ export type ApprovalEvent = z.infer<typeof ApprovalEvent>;
  * verified token of that call; the run compares them with who started it.
  */
 export const SIZE_ANSWER_EVENT = "report-size-answer";
-export const SizeAnswer = z.object({
-  orgId: z.string().min(1),
-  userId: z.string().min(1),
-  requestId: z.string().min(1),
-  confirmed: z.boolean(),
-});
+export const SizeAnswer = TenantEnvelopeInput.extend({ confirmed: z.boolean() });
 export type SizeAnswer = z.infer<typeof SizeAnswer>;
 
 /** The most years one report may cover (also a CHECK in migration 0018). */

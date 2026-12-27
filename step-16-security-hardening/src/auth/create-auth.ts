@@ -1,9 +1,12 @@
 import { betterAuth } from "better-auth";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { jwt, organization } from "better-auth/plugins";
 import { mcp } from "@better-auth/mcp";
 import { cimd } from "@better-auth/cimd";
 import { fetchClientMetadataResource } from "./cimd-fetch";
 import { LOGIN_PAGE, CONSENT_PAGE, COMPANY_PAGE } from "./pages";
+import { SCOPES, SIGN_IN_SCOPES } from "./scopes";
+import { oneLine } from "../untrusted";
 
 /**
  * Everything Better Auth needs, passed in so this file never imports
@@ -39,6 +42,29 @@ export async function roleInCompany(
   if (!row) return null;
   return row.role === "admin" ? "admin" : "member";
 }
+
+/**
+ * A display name, as other people's assistants will read it (list_company_members,
+ * and the name of the personal company): one short line of visible text.
+ */
+const cleanName = <T extends { name?: unknown }>(user: T): { data: T } => ({
+  data: typeof user.name === "string" ? { ...user, name: oneLine(user.name, 80) } : user,
+});
+
+/**
+ * The only company routes a browser may call: the ones our pages use
+ * (src/auth/pages.ts). The organization plugin has many more, such as
+ * remove-member and list-members, and they would go around the MCP tools'
+ * scopes, confirmations, limits and audit log (SECURITY.md, R6). A list of
+ * what is allowed, so a route added by an update of the plugin stays closed.
+ */
+export const BROWSER_COMPANY_ROUTES: ReadonlySet<string> = new Set([
+  "/organization/list",
+  "/organization/set-active",
+  "/organization/get-invitation",
+  "/organization/accept-invitation",
+  "/organization/reject-invitation",
+]);
 
 export function createAuth({ db, baseURL, secret }: AuthSettings) {
   const auth = betterAuth({
@@ -91,9 +117,21 @@ export function createAuth({ db, baseURL, secret }: AuthSettings) {
     // must use /oauth2/token instead, so the docs say to switch it off.
     disabledPaths: ["/token"],
 
+    hooks: {
+      // ctx.path is the route that matched, however the URL was written. Our
+      // own server code (auth.api.createOrganization below) has no request.
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.request && ctx.path.startsWith("/organization/") && !BROWSER_COMPANY_ROUTES.has(ctx.path)) {
+          throw new APIError("NOT_FOUND");
+        }
+      }),
+    },
+
     databaseHooks: {
       user: {
+        update: { before: async (user) => cleanName(user) },
         create: {
+          before: async (user) => cleanName(user),
           // Every user belongs to a company: the first sign-up creates a
           // personal one with the user as its admin.
           after: async (user) => {
@@ -144,7 +182,8 @@ export function createAuth({ db, baseURL, secret }: AuthSettings) {
         consentPage: CONSENT_PAGE,
         // Scopes clients may ask for. offline_access gives Claude and ChatGPT
         // a refresh token so users don't sign in again every hour.
-        scopes: ["openid", "profile", "email", "offline_access"],
+        // The rest are what the app may do on /mcp (src/auth/scopes.ts).
+        scopes: [...SIGN_IN_SCOPES, ...SCOPES],
         // Only the grants MCP clients use. No client_credentials: every token
         // here acts for a signed-in person, never for a machine on its own.
         grantTypes: ["authorization_code", "refresh_token"],

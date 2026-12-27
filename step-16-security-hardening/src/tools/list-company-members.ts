@@ -1,7 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { needsScope } from "../auth/require-scope";
 import { requiresRole, type TenantContext } from "../tenant";
 import { guard, toolError } from "./errors";
+import { UntrustedNote } from "./inputs";
+import { marked, oneLine, UNTRUSTED } from "../untrusted";
 
 const Member = z.object({
   name: z.string().describe("The member's name."),
@@ -11,6 +14,7 @@ const Member = z.object({
 });
 
 const ListCompanyMembersOutput = z.object({
+  untrusted_text: UntrustedNote,
   members: z.array(Member).describe("Everyone in the company, admins first, then by name."),
 });
 
@@ -29,8 +33,9 @@ export function registerListCompanyMembers(server: McpServer, db: D1Database, ct
       title: "List company members",
       description:
         "List everyone in the user's company with their name, email, role (admin or member) and when they joined. Only company admins may use this; for anyone else it returns a 403 Forbidden error. Use it when an admin asks who is on their team.",
-      inputSchema: z.object({}),
+      inputSchema: z.strictObject({}),
       outputSchema: ListCompanyMembersOutput,
+      ...needsScope("company:admin"),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     guard("list_company_members", async () => {
@@ -54,10 +59,10 @@ export function registerListCompanyMembers(server: McpServer, db: D1Database, ct
         role: r.role === "admin" ? ("admin" as const) : ("member" as const),
         joinedAt: new Date(r.joinedAt).toISOString(),
       }));
-      const text = members.map((m) => `${m.name} <${m.email}>: ${m.role}`).join("\n");
+      const text = members.map((m) => `${oneLine(m.name, 80)} <${m.email}>: ${m.role}`).join("\n");
       return {
-        content: [{ type: "text" as const, text: `${members.length} member(s):\n${text}` }],
-        structuredContent: { members },
+        content: [{ type: "text" as const, text: marked(`${members.length} member(s):\n${text}`) }],
+        structuredContent: { untrusted_text: UNTRUSTED, members },
       };
     }),
   );

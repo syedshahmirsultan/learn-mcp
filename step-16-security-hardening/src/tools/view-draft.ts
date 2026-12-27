@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { needsScope } from "../auth/require-scope";
 import type { TenantContext } from "../tenant";
 import { userState } from "../state";
 import { DraftOutput, draftResult } from "./draft";
@@ -14,8 +15,9 @@ export function registerViewDraft(server: McpServer, ctx: TenantContext): void {
       description:
         "Show the user's own DRAFT order (customer, date, products and quantities) that add_to_draft is building. " +
         "Use it before submit_draft so the user can confirm the details, or when they ask what is in their draft. Saved orders are in list_orders.",
-      inputSchema: z.object({}),
+      inputSchema: z.strictObject({}),
       outputSchema: DraftOutput,
+      ...needsScope("sales:read"),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     guard("view_draft", async () => {

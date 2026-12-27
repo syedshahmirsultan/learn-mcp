@@ -1,8 +1,11 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep, type WorkflowStepConfig, type WorkflowStepEvent } from "cloudflare:workers";
 import type { Client } from "pg";
 import { roleInCompany } from "../auth/create-auth";
-import { forTenant, lookupPlacement } from "../db/tenant";
+import { forService, forTenant, lookupPlacement } from "../db/tenant";
 import type { TenantEnvelope } from "../tenant/context";
+import { asService } from "../tenant/service";
+import { recordAudit } from "../audit";
+import { describeError, errorText } from "../redact";
 import { ApprovalEvent, APPROVAL_EVENT, combine, ReportParams, SIZE_ANSWER_EVENT, SizeAnswer, TOO_MANY_ORDERS, type Page, type PageTotals } from "./report";
 import {
   askToConfirm,
@@ -43,9 +46,16 @@ import {
  * TENANCY: the params carry the step 7 tenant envelope (company, user,
  * request), taken from the verified token of the call that started the
  * report, never from tool input. Every query goes through forTenant and the
- * tenant router, so a company on a dedicated database is read there. The
- * starter's membership is looked up again when the run begins, not trusted
- * from the call that started it.
+ * tenant router, so a company on a dedicated database is read there.
+ *
+ * AUTHORITY AT RUN TIME: a run can last days, and the starter may be removed
+ * at any moment of it. So every step that reads the company's sales or changes
+ * the report first asks the membership table whether the starter is still a
+ * member (asStarter), and publishing also asks whether the approver is still an
+ * admin. If the right is gone, the report is refused, with the reason, and
+ * nothing more is read. Two endings have no person behind them, a report that
+ * expired and one that broke: those run as the report-closer service, whose
+ * Postgres role can end a report but can't read a sale or publish.
  *
  * CONFIRMATION: a report over more than one year first waits, in the same way
  * as for the approval below, for the person who started it to confirm its size
@@ -93,6 +103,11 @@ export const CONFIRMATION_TIMEOUT = "24 hours";
 /** What the instance returns when it ends without an error (its status().output). */
 export type ReportRunOutput = { reportId: string; status: "published" | "refused" | "expired" | "failed" | "cancelled"; reason?: string };
 
+const STARTER_LEFT = "The person who started this report is no longer a member of the company, so it was stopped.";
+
+/** Thrown between steps once a step has refused the report. Never inside one: it would be retried. */
+class StarterLeftError extends Error {}
+
 export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
   async run(event: WorkflowEvent<ReportParams>, step: WorkflowStep): Promise<ReportRunOutput> {
     // Params are data from whoever created the instance: check them. Parsing
@@ -104,6 +119,34 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
     }
     const { tenant, reportId, year, throughYear = year, pageSize } = parsed.data;
     const inCompany = <T>(fn: (db: Client) => Promise<T>) => inTenant(tenant, fn);
+    const roleOf = (userId: string) => roleInCompany(this.env.AUTH_DB, userId, tenant.orgId);
+
+    /**
+     * One step done for the starter: checks, right before `work` and in the same
+     * transaction, that they are STILL a member. If not, the report is refused
+     * and the run stops. IDEMPOTENT: the check only reads, and refuseReport
+     * doesn't touch a report that has already ended.
+     */
+    const asStarter = async <T extends Rpc.Serializable<T>>(name: string, work: (db: Client) => Promise<T>): Promise<T> => {
+      const done = await step.do(name, DATABASE_STEP, () =>
+        inCompany(async (db): Promise<{ left: true } | { left: false; value: T }> => {
+          if ((await roleOf(tenant.userId)) !== null) return { left: false, value: await work(db) };
+          await refuseReport(db, tenant.orgId, reportId, STARTER_LEFT);
+          return { left: true };
+        }),
+      );
+      if (done.left) throw new StarterLeftError();
+      return done.value as T;
+    };
+    /** The two endings with no person behind them. */
+    const closer = asService("report-closer", tenant);
+    const asCloser = (action: string, fn: (db: Client) => Promise<void>) =>
+      safely(() =>
+        forService(closer, async (db) => {
+          await fn(db);
+          await recordAudit(db, tenant.orgId, { by: closer, action, result: "ok" });
+        }),
+      );
 
     // The step that is running, for the failure record. Set in the same
     // order on every replay, so it is deterministic.
@@ -113,24 +156,22 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
       //    IDEMPOTENT: the role check only reads; ensureReport adds the row
       //    once (ON CONFLICT DO NOTHING); markRunning moves queued -> running
       //    only, and refuseReport doesn't touch a report already stopped.
-      const refusal = await step.do("start", DATABASE_STEP, async () => {
-        const role = await roleInCompany(this.env.AUTH_DB, tenant.userId, tenant.orgId);
-        return inCompany(async (db) => {
+      const refusal = await step.do("start", DATABASE_STEP, () =>
+        inCompany(async (db) => {
           const row = await ensureReport(db, tenant.orgId, reportId, tenant.userId, year, throughYear);
           // Not this user's report (or not these years): stop, and leave the row
           // alone. It is someone else's, and this run has no say over it.
           if (row.started_by !== tenant.userId || row.year !== year || (row.through_year ?? row.year) !== throughYear) {
             return "This report belongs to someone else, or to other years, so the run was stopped.";
           }
-          if (role === null) {
-            const reason = "The person who started this report is no longer a member of the company, so it was stopped.";
-            await refuseReport(db, tenant.orgId, reportId, reason);
-            return reason;
+          if ((await roleOf(tenant.userId)) === null) {
+            await refuseReport(db, tenant.orgId, reportId, STARTER_LEFT);
+            return STARTER_LEFT;
           }
           await markRunning(db, tenant.orgId, reportId);
           return null;
-        });
-      });
+        }),
+      );
       if (refusal) {
         console.warn("sales report refused", { ...tenant, reportId, refusal });
         return { reportId, status: "refused", reason: refusal };
@@ -142,17 +183,15 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
       //    number. Once it has finished, its SAVED ranges are used, never a
       //    new query.
       current = "plan-pages";
-      const pages: Page[] | null = await step.do("plan-pages", DATABASE_STEP, () =>
-        inCompany(async (db) => {
-          const planned = await planPages(db, tenant.orgId, year, throughYear, pageSize);
-          if (planned.length > MAX_PAGES) {
-            await failReport(db, tenant.orgId, reportId, `${TOO_MANY_ORDERS} ${MAX_PAGES * pageSize} orders, more than one report can read.`);
-            return null;
-          }
-          await setPagesTotal(db, tenant.orgId, reportId, planned.length);
-          return planned;
-        }),
-      );
+      const pages = await asStarter<Page[] | null>("plan-pages", async (db) => {
+        const planned = await planPages(db, tenant.orgId, year, throughYear, pageSize);
+        if (planned.length > MAX_PAGES) {
+          await failReport(db, tenant.orgId, reportId, `${TOO_MANY_ORDERS} ${MAX_PAGES * pageSize} orders, more than one report can read.`);
+          return null;
+        }
+        await setPagesTotal(db, tenant.orgId, reportId, planned.length);
+        return planned;
+      });
       if (pages === null) return { reportId, status: "failed", reason: "too many orders" };
 
       // 2b. More than one year: ask the starter to confirm the size, and wait.
@@ -161,7 +200,10 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
         //   that is running, and sets the same count from the SAVED pages.
         current = "ask-to-confirm";
         const orders = pages.reduce((sum, p) => sum + p.orders, 0);
-        await step.do("ask-to-confirm", DATABASE_STEP, () => inCompany((db) => askToConfirm(db, tenant.orgId, reportId, orders)));
+        await asStarter("ask-to-confirm", async (db) => {
+          await askToConfirm(db, tenant.orgId, reportId, orders);
+          return null;
+        });
 
         current = "wait-for-confirmation";
         let answer: WorkflowStepEvent<SizeAnswer> | null = null;
@@ -175,25 +217,24 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
         //   member? The answer may come a day later. IDEMPOTENT: the role check
         //   only reads, and both writes only change a report still waiting.
         current = "check-answer";
-        const cancelled = await step.do("check-answer", DATABASE_STEP, async () => {
-          const given = SizeAnswer.safeParse(answer?.payload);
-          const role = await roleInCompany(this.env.AUTH_DB, tenant.userId, tenant.orgId);
-          const reason =
-            role === null
-              ? "The person who started this report was removed from the company while it waited for their answer, so it was cancelled."
-              : answer === null
-                ? `Nobody confirmed the size of this report within ${CONFIRMATION_TIMEOUT}, so it was cancelled. Start it again if it is still needed.`
-                : !given.success || given.data.orgId !== tenant.orgId || given.data.userId !== tenant.userId
-                  ? "The answer did not come from the person who started this report, so it was cancelled."
-                  : !given.data.confirmed
-                    ? "The user chose not to build this report, so it was cancelled."
-                    : null;
-          await inCompany(async (db) => {
+        const cancelled = await step.do("check-answer", DATABASE_STEP, () =>
+          inCompany(async (db) => {
+            const given = SizeAnswer.safeParse(answer?.payload);
+            const reason =
+              (await roleOf(tenant.userId)) === null
+                ? "The person who started this report was removed from the company while it waited for their answer, so it was cancelled."
+                : answer === null
+                  ? `Nobody confirmed the size of this report within ${CONFIRMATION_TIMEOUT}, so it was cancelled. Start it again if it is still needed.`
+                  : !given.success || given.data.orgId !== tenant.orgId || given.data.userId !== tenant.userId
+                    ? "The answer did not come from the person who started this report, so it was cancelled."
+                    : !given.data.confirmed
+                      ? "The user chose not to build this report, so it was cancelled."
+                      : null;
             if (reason) await cancelReport(db, tenant.orgId, reportId, reason);
             else await resumeReport(db, tenant.orgId, reportId);
-          });
-          return reason;
-        });
+            return reason;
+          }),
+        );
         if (cancelled) {
           console.warn("sales report cancelled", { ...tenant, reportId, reason: cancelled });
           return { reportId, status: "cancelled", reason: cancelled };
@@ -208,13 +249,11 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
       for (const [i, page] of pages.entries()) {
         current = `read-page-${i + 1}`;
         totals.push(
-          await step.do(current, DATABASE_STEP, () =>
-            inCompany(async (db) => {
-              const pageTotals = await readPage(db, tenant.orgId, year, throughYear, page);
-              await recordPageDone(db, tenant.orgId, reportId, i + 1);
-              return pageTotals;
-            }),
-          ),
+          await asStarter<PageTotals>(current, async (db) => {
+            const pageTotals = await readPage(db, tenant.orgId, year, throughYear, page);
+            await recordPageDone(db, tenant.orgId, reportId, i + 1);
+            return pageTotals;
+          }),
         );
       }
 
@@ -229,7 +268,10 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
       //    IDEMPOTENT: the UPDATE only matches a report that is still running,
       //    so a second run finds it saved and changes nothing.
       current = "save-report";
-      await step.do("save-report", DATABASE_STEP, () => inCompany((db) => saveReport(db, tenant.orgId, reportId, report)));
+      await asStarter("save-report", async (db) => {
+        await saveReport(db, tenant.orgId, reportId, report);
+        return null;
+      });
 
       // 6. wait-for-approval: sleep until approve_report sends the event, or
       //    APPROVAL_TIMEOUT passes. Not a step.do: nothing runs while it waits
@@ -245,7 +287,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
         // IDEMPOTENT: expireReport only changes a report still awaiting approval.
         current = "expire";
         const reason = `Nobody approved this report within ${APPROVAL_TIMEOUT}, so it was not published. Start a new report for up-to-date numbers.`;
-        await step.do("expire", DATABASE_STEP, () => inCompany((db) => expireReport(db, tenant.orgId, reportId, reason)));
+        await step.do("expire", DATABASE_STEP, () => asCloser("sales-report: expire", (db) => expireReport(db, tenant.orgId, reportId, reason)));
         return { reportId, status: "expired", reason };
       }
 
@@ -258,38 +300,47 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
       //    refuseReport only change a report still awaiting approval, so a
       //    second run finds it published (or refused) and changes nothing.
       current = "publish";
-      const outcome = await step.do("publish", DATABASE_STEP, async () => {
-        const event = ApprovalEvent.safeParse(approval.payload);
-        const approverRole = event.success ? await roleInCompany(this.env.AUTH_DB, event.data.approverUserId, tenant.orgId) : null;
-        const starterRole = await roleInCompany(this.env.AUTH_DB, tenant.userId, tenant.orgId);
-        const refusal = !event.success
-          ? "The approval could not be read, so the report was not published. Start a new report and approve it again."
-          : approverRole !== "admin"
-            ? "The person who approved this report is no longer an admin of the company, so it was not published."
-            : starterRole === null
-              ? "The person who started this report is no longer a member of the company, so it was not published."
-              : null;
-        return inCompany(async (db) => {
+      const outcome = await step.do("publish", DATABASE_STEP, () =>
+        inCompany(async (db) => {
+          const event = ApprovalEvent.safeParse(approval.payload);
+          const approverRole = event.success ? await roleOf(event.data.approverUserId) : null;
+          const starterRole = await roleOf(tenant.userId);
+          const refusal = !event.success
+            ? "The approval could not be read, so the report was not published. Start a new report and approve it again."
+            : approverRole !== "admin"
+              ? "The person who approved this report is no longer an admin of the company, so it was not published."
+              : starterRole === null
+                ? "The person who started this report is no longer a member of the company, so it was not published."
+                : null;
+          // In the approver's name: publishing is what they asked for.
+          const audit = (result: "ok" | "forbidden") =>
+            event.success ? recordAudit(db, tenant.orgId, { by: { userId: event.data.approverUserId, requestId: event.data.requestId }, action: "sales-report: publish", result }) : undefined;
           if (refusal) {
             await refuseReport(db, tenant.orgId, reportId, refusal);
+            await audit("forbidden");
             return { refusal };
           }
           await publishReport(db, tenant.orgId, reportId, event.data!.approverUserId);
+          await audit("ok");
           return { refusal: null };
-        });
-      });
+        }),
+      );
       if (outcome.refusal) {
         console.warn("sales report refused at publish", { ...tenant, reportId, refusal: outcome.refusal });
         return { reportId, status: "refused", reason: outcome.refusal };
       }
       return { reportId, status: "published" };
     } catch (err) {
+      if (err instanceof StarterLeftError) {
+        console.warn("sales report refused", { ...tenant, reportId, step: current, refusal: STARTER_LEFT });
+        return { reportId, status: "refused", reason: STARTER_LEFT };
+      }
       // A step failed every try (or something unexpected broke). Record it on
       // the row, which outlives the instance, then fail the instance too.
       // IDEMPOTENT: failReport only changes a report that hasn't ended yet.
-      console.error("sales report failed", { ...tenant, reportId, step: current, error: err instanceof Error ? err.message : String(err) });
+      console.error("sales report failed", { ...tenant, reportId, step: current, error: describeError(err) });
       const reason = `The report stopped at step "${current}" after several tries. Start a new report to try again.`;
-      await step.do("record-failure", DATABASE_STEP, () => inCompany((db) => failReport(db, tenant.orgId, reportId, reason)));
+      await step.do("record-failure", DATABASE_STEP, () => asCloser("sales-report: record failure", (db) => failReport(db, tenant.orgId, reportId, reason)));
       throw err;
     }
   }
@@ -301,7 +352,19 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
  * placement is looked up on every call: there is no request to resolve it
  * once, and a step may run hours after the one before it.
  */
-async function inTenant<T>({ orgId }: TenantEnvelope, fn: (db: Client) => Promise<T>): Promise<T> {
-  const placement = await lookupPlacement(orgId);
-  return forTenant({ orgId, placement }, fn);
+function inTenant<T>({ orgId }: TenantEnvelope, fn: (db: Client) => Promise<T>): Promise<T> {
+  return safely(async () => forTenant({ orgId, placement: await lookupPlacement(orgId) }, fn));
+}
+
+/**
+ * Cloudflare keeps the error a step throws, and shows it in the dashboard. A
+ * Postgres error can quote a company's rows, so only what is safe to log
+ * leaves the step (src/redact.ts).
+ */
+async function safely<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (err) {
+    throw new Error(errorText(err));
+  }
 }

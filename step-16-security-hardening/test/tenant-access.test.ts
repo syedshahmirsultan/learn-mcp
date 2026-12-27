@@ -87,7 +87,7 @@ describe("a tool argument that names another company", () => {
     }
   });
 
-  it("is ignored: company A calling with company B's IDs still gets only A's data", async () => {
+  it("is refused: company A calling with company B's IDs gets an error, and nothing of B's", async () => {
     const { a, b } = await twoCompanies();
     const smuggled = { org_id: b.orgId, orgId: b.orgId, organizationId: b.orgId, tenant_id: b.orgId, user_id: b.userId };
     const calls: [string, object][] = [
@@ -102,19 +102,20 @@ describe("a tool argument that names another company", () => {
       ["list_company_members", {}],
     ];
     for (const [name, args] of calls) {
-      const plain = await callTool(name, args, a.token);
       const withB = await callTool(name, { ...args, ...smuggled }, a.token);
       const text = JSON.stringify(withB.result);
       expect(text, name).not.toContain(MARKER);
       expect(text, name).not.toContain(B_EMAIL);
       expect(text, name).not.toContain(b.orgId);
       expect(text, name).not.toContain(b.userId);
-      // Same answer as without the extra arguments: they changed nothing.
-      expect(withB.result.structuredContent, name).toEqual(plain.result.structuredContent);
+      // From step 16 an argument the tool doesn't know is refused (z.strictObject), not ignored.
+      expect(withB.result.isError, name).toBe(true);
+      expect(withB.result.structuredContent, name).toBeUndefined();
+      expect(text, name).toContain("org_id");
     }
-    const who = await callTool("whoami", smuggled, a.token);
+    const who = await callTool("whoami", {}, a.token);
     expect(who.result.structuredContent).toMatchObject({ orgId: a.orgId, userId: a.userId });
-  }, 120_000 /* seeds two companies, then 18 tool calls */);
+  }, 120_000 /* seeds two companies, then 10 tool calls */);
 
   it("a token for a company the user isn't in is refused, even if it is correctly signed", async () => {
     const { a, b } = await twoCompanies();

@@ -3,9 +3,11 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { callbackUrlProblem, isPublicAddress } from "../src/events/callback-url";
 import { isWebhookSecret, sendWebhook } from "../src/events/webhook";
-import { companyEvents } from "../src/state";
+import { companyEvents, userState } from "../src/state";
 import { MAX_SUBSCRIPTIONS } from "../src/state/company-events";
+import { WRITE_LIMIT } from "../src/state/user-state";
 import { accessTokenFor, signUpTestUser, type TestUser } from "./auth";
+import { withOwnerDb } from "./owner-db";
 import { rpc } from "./rpc";
 import { newSecret, verifies, webhookReceiver } from "./webhook-receiver";
 
@@ -89,6 +91,12 @@ describe("events/subscribe", { timeout: 120_000 }, () => {
     expect(challenge.redirect).toBe("manual");
     expect(verifies(challenge, p.delivery.secret)).toBe(true);
     expect(JSON.stringify(result)).not.toContain(p.delivery.secret);
+    // The audit log says who opened this way out, but not where it leads.
+    await vi.waitFor(async () => {
+      const { rows: log } = await withOwnerDb((db) => db.query("SELECT * FROM audit_log WHERE org_id = $1 AND action = 'events/subscribe' ORDER BY id", [ana.orgId]));
+      expect(log.map((r) => [r.actor, r.result])).toEqual([[ana.userId, "started"], [ana.userId, "ok"]]);
+      expect(JSON.stringify(log)).not.toContain("hooks.example.com");
+    }, { timeout: 20_000, interval: 1_000 });
   });
 
   it("again with the same request refreshes the one subscription, without a new challenge", async () => {
@@ -175,9 +183,11 @@ describe("events/subscribe", { timeout: 120_000 }, () => {
       await companyEvents(ana).save({ id: `sub_${i}`, userId: ana.userId, name: "order.created", arguments: {}, url: URL_A, secret: newSecret(), expiresAt }, 0);
     }
     expect((await subscribe(ana, params())).error).toMatchObject({ code: -32025, data: { limit: "subscriptions", max: MAX_SUBSCRIPTIONS } });
-    const answers = [];
-    for (let i = 0; i < 20; i++) answers.push(await subscribe(ana, params()));
-    expect(answers.at(-1)!.error).toMatchObject({ code: -32025, data: { limit: "calls" } });
+    // The calls of the last minute, put there directly: 20 real ones can take longer than the minute.
+    await runInDurableObject(userState(ana), (_i, ctx) => {
+      for (let i = 0; i < WRITE_LIMIT; i++) ctx.storage.sql.exec("INSERT INTO write_calls (called_at) VALUES (?)", Date.now());
+    });
+    expect((await subscribe(ana, params())).error).toMatchObject({ code: -32025, data: { limit: "calls" } });
   });
 
   it("an expired subscription is gone, with its secret", async () => {

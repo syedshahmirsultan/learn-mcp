@@ -5,7 +5,7 @@ import { forTenant } from "../src/db/tenant";
 import { insertOrder } from "../src/sales/create-order";
 import { signUpTestUser, type TestUser } from "./auth";
 import { withOwnerDb } from "./owner-db";
-import { callTool } from "./rpc";
+import { callConfirmed, callTool } from "./rpc";
 import { envelopeOf, seedDemoInto } from "./sales";
 
 // create_order, called over MCP as a signed-in user whose company has a copy
@@ -18,7 +18,7 @@ const user = () =>
     return u;
   }));
 
-const create = async (args: object) => (await callTool("create_order", args, (await user()).token)).result;
+const create = async (args: object) => (await callConfirmed("create_order", args, (await user()).token)).result;
 
 /** The company's order and line counts, read as the owner. */
 const counts = async (orgId: string) =>

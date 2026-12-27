@@ -1,10 +1,15 @@
+import { inCell } from "../untrusted";
+
 type Cell = string | number | null;
 
-/** Rows as a small markdown table, so the model (and the user) can read them. */
+/**
+ * Rows as a small markdown table, so the model (and the user) can read them.
+ * The values can be text from outside: each stays inside its own cell.
+ */
 export function markdownTable(rows: Record<string, Cell>[]): string {
   if (rows.length === 0) return "(no rows)";
   const cols = Object.keys(rows[0]);
-  const show = (v: Cell) => (v === null ? "" : typeof v === "number" ? v.toLocaleString("en-US") : String(v));
+  const show = (v: Cell) => (v === null ? "" : typeof v === "number" ? v.toLocaleString("en-US") : inCell(v));
   return [
     `| ${cols.join(" | ")} |`,
     `| ${cols.map(() => "---").join(" | ")} |`,

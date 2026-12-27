@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { needsScope } from "../auth/require-scope";
 import type { TenantContext } from "../tenant";
 
 const WhoAmIOutput = z.object({
@@ -21,8 +22,9 @@ export function registerWhoAmI(server: McpServer, ctx: TenantContext): void {
       title: "Who am I",
       description:
         "Show which user this connection signs in as, which company it is for, the user's current role there (admin or member) and the company's data tier. Use this when the user asks who they are signed in as or which company they are working in.",
-      inputSchema: z.object({}),
+      inputSchema: z.strictObject({}),
       outputSchema: WhoAmIOutput,
+      ...needsScope("sales:read"),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async () => ({

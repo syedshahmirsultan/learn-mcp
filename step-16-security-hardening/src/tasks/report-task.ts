@@ -6,6 +6,7 @@ import { runIsDead, sendSizeAnswer, stopRun, type ReportWorkflow } from "../repo
 import { cancelReport, failReport, findOwnReport, isOpen, type ReportRow } from "../reports/store";
 import { summarize, summaryLines } from "../reports/summary";
 import type { TenantContext } from "../tenant";
+import { UNTRUSTED } from "../untrusted";
 
 /**
  * A sales report seen as an MCP task (the Tasks extension,
@@ -135,7 +136,7 @@ function builtResult(row: ReportRow): CallToolResult {
     `Sales report ${row.report_id} for ${yearsOf(row)} is built. A company admin has to approve it with approve_report before it is published; get_report_status shows whether that has happened. Show the user this summary before anyone approves it.`,
     ...summaryLines(summarize(report)),
   ].join("\n");
-  return { content: [{ type: "text", text }], structuredContent: { report_id: row.report_id, report } };
+  return { content: [{ type: "text", text }], structuredContent: { untrusted_text: UNTRUSTED, report_id: row.report_id, report } };
 }
 
 // The same answer for an ID that doesn't exist, isn't an ID at all, or belongs

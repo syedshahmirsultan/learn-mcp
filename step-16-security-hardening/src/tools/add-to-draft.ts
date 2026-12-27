@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { needsScope } from "../auth/require-scope";
 import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/tenant";
 import { duplicateProduct, findCustomer, findProducts, orderDateProblem, OrderInputError } from "../sales/create-order";
@@ -41,6 +42,7 @@ export function registerAddToDraft(server: McpServer, ctx: TenantContext): void 
       // It writes (not read-only) and only ever adds to the draft (not
       // destructive). The same call twice adds the quantity twice (not
       // idempotent). It only touches this server's own data (not open-world).
+      ...needsScope("sales:write"),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     guardWrite(ctx, "add_to_draft", "view_draft", async ({ customerEmail, items, orderDate }) => {

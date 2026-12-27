@@ -59,6 +59,7 @@ export default defineConfig({
           // Fixed test values, so tests never need your .dev.vars and never
           // see your real secret.
           BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret-0123",
+          CONFIRMATION_SECRET: "test-confirmation-key-test-confirmation-key",
           BETTER_AUTH_URL: "http://localhost:8787",
           // Test-only: the OWNER role on the run's own database, for tests
           // that seed data or inspect the schema (test/owner-db.ts). The
@@ -90,7 +91,9 @@ export default defineConfig({
     // The first request in each file cold-starts workerd, which can pass 5s on
     // Windows. Tests also open real connections to Neon with no Hyperdrive
     // pool in between, and from step 7 every request reads the tenants table
-    // too, so a test making several tool calls needs more than 20s.
-    testTimeout: 60_000,
+    // too, so a test making several tool calls needs more than 20s. In step 16
+    // each call that changes data also saves two audit rows, and most ask for a
+    // confirmation first, so a test with a dozen of them can pass 60s.
+    testTimeout: 180_000,
   },
 });

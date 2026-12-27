@@ -1,6 +1,7 @@
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { needsScope } from "../auth/require-scope";
 import { beginReport } from "../reports/begin";
 import { MAX_YEARS } from "../reports/report";
 import type { ReportWorkflow } from "../reports/runs";
@@ -48,6 +49,7 @@ export function registerGenerateSalesReport(server: McpServer, ctx: TenantContex
           .describe(`The last calendar year to cover, for a report over several years: at most ${MAX_YEARS} years in all. Leave out for one year.`),
       }),
       // As for start_sales_report: it only adds, and repeating it is safe.
+      ...needsScope("sales:write"),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       // The standard MCP Apps link to the widget. Hosts without apps ignore it.
       _meta: { ui: { resourceUri: widgetUri("task-status") } },
@@ -79,6 +81,6 @@ export function registerGenerateSalesReport(server: McpServer, ctx: TenantContex
           ? `Started the ${year} sales report (ID ${row.report_id}). It is being built in the background and is NOT ready yet. Check it with get_report_status in about 30 seconds.`
           : `The user already has a ${year} sales report in progress (ID ${row.report_id}), so no second one was started. Check it with get_report_status.`;
         return { content: [{ type: "text", text }], structuredContent: { report_id: row.report_id, year, already_started: !isNew } };
-      })(args),
+      })(args, call),
   );
 }

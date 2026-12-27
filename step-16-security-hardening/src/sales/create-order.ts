@@ -83,6 +83,23 @@ export async function findProducts(db: Client, orgId: string, names: string[]): 
   return found;
 }
 
+/** What an order would be if it were saved now, at today's list prices. Saves nothing. */
+export async function previewOrder(db: Client, orgId: string, order: NewOrder): Promise<Omit<CreatedOrder, "order_no">> {
+  const customer = await findCustomer(db, orgId, order.customerEmail);
+  const found = await findProducts(db, orgId, order.items.map((i) => i.product));
+  const { rows } = await db.query<{ product_id: number; price: number }>(
+    "SELECT product_id, list_price::float8 AS price FROM products WHERE org_id = $1 AND product_id = ANY($2::int[])",
+    [orgId, [...found.values()].map((p) => p.product_id)],
+  );
+  const prices = new Map(rows.map((r) => [r.product_id, r.price]));
+  const lines = order.items.map(({ product, quantity }) => {
+    const { product_id, name } = found.get(product.toLowerCase())!;
+    const unit_price = prices.get(product_id)!;
+    return { product: name, quantity, unit_price, line_total: Math.round(quantity * unit_price * 100) / 100 };
+  });
+  return { order_date: order.orderDate, customer: customer.name, lines, total: totalOf(lines) };
+}
+
 /**
  * Two orders being created at the same moment for the same company take turns
  * from here on. Released automatically at COMMIT or ROLLBACK; taking it twice

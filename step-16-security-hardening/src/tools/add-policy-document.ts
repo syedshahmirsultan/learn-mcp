@@ -1,5 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { needsScope } from "../auth/require-scope";
+import { confirmationInput, confirmFirst } from "../confirm";
 import { requiresRole, type TenantContext } from "../tenant";
 import { forTenant } from "../db/tenant";
 import { embed, toSqlVector, type Embedder } from "../embeddings/embed";
@@ -13,6 +15,8 @@ import {
   storedDocument,
 } from "../sales/policy-documents";
 import { guardWrite, logFailure, toolError } from "./errors";
+import { lineOf } from "./inputs";
+import { hasHiddenInLines, oneLine } from "../untrusted";
 
 /** Limits that keep one call small: a document is a policy, not a handbook. */
 export const MAX_DOCUMENT_CHARS = 20_000;
@@ -45,19 +49,16 @@ export function registerAddPolicyDocument(server: McpServer, ctx: TenantContext,
           .string()
           .regex(DOCUMENT_ID_PATTERN, { error: "document_id must be lowercase letters, digits and dashes (up to 64), starting with a letter or digit, e.g. 'credit-terms'." })
           .describe("A short id for the document, e.g. 'returns'. Using an existing id replaces that document."),
-        title: z
-          .string()
-          .trim()
-          .min(1, { error: "title can't be empty." })
-          .max(200, { error: "title can be at most 200 characters." })
-          .describe("The document's title, used in citations, e.g. 'Returns'."),
+        title: lineOf("title", 1, 200).describe("The document's title, used in citations, e.g. 'Returns'."),
         text: z
           .string()
           .min(1, { error: "text can't be empty." })
           .max(MAX_DOCUMENT_CHARS, {
             error: `The document is too large: at most ${MAX_DOCUMENT_CHARS.toLocaleString("en-US")} characters. Split it into several documents (e.g. one per topic) and add each one.`,
           })
+          .refine((text) => !hasHiddenInLines(text), { error: "text contains control or invisible characters. Send plain text." })
           .describe("The rules, one numbered rule per line."),
+        ...confirmationInput,
       }),
       outputSchema: z.object({
         document_id: z.string(),
@@ -68,9 +69,11 @@ export function registerAddPolicyDocument(server: McpServer, ctx: TenantContext,
       }),
       // Replacing removes the previous version's rules (destructive). Sending
       // the same document again changes nothing (idempotent).
+      ...needsScope("company:admin"),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    guardWrite(ctx, "add_policy_document", "search_sales_policy", async ({ document_id, title, text }) => {
+    guardWrite(ctx, "add_policy_document", "search_sales_policy", async (args, call) => {
+      const { document_id, title, text } = args;
       const forbidden = requiresRole(ctx, "admin");
       if (forbidden) return toolError(forbidden);
 
@@ -91,6 +94,16 @@ export function registerAddPolicyDocument(server: McpServer, ctx: TenantContext,
       if (isUnchanged(stored, doc, embedder.model)) {
         return result(doc, stored!.version, "unchanged", `${doc.title} (${doc.documentId}) is already saved exactly like this, as version ${stored!.version}. Nothing changed.`);
       }
+
+      // Replacing a document deletes the old rules. A new one destroys nothing,
+      // but everyone's assistant will answer from it, so it is asked as well.
+      const rules = (n: number) => `${n} rule${n === 1 ? "" : "s"}`;
+      const message = stored
+        ? `Replace the policy document "${oneLine(stored.title)}" (${document_id}), version ${stored.version} with ${rules(stored.passages.length)}, ` +
+          `by "${oneLine(title)}" with ${rules(doc.passages.length)}. The old rules are deleted and no copy is kept.`
+        : `Add the policy document "${oneLine(title)}" (${document_id}) with ${rules(doc.passages.length)}. Everyone's assistant in your company will answer from it.`;
+      const stop = await confirmFirst(ctx, call, { tool: "add_policy_document", args, message, word: document_id });
+      if (stop) return stop;
 
       // Embed only the rules whose text changed; the rest keep their stored vector.
       const vectors = reusableVectors(stored, embedder.model);

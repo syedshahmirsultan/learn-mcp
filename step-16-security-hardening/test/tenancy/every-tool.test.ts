@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { withOwnerDb } from "../owner-db";
-import { callTool, rpc } from "../rpc";
+import { callConfirmed, rpc } from "../rpc";
 import { companies, expectNoneOf, type Company } from "./companies";
 
 // Setting up the two companies (sales data, policies, vectors, in two
@@ -141,7 +141,8 @@ for (const [label, pick] of [
       for (const caller of [me.admin, me.member]) {
         for (const [tool, calls] of Object.entries(attacks(me, them))) {
           for (const args of calls) {
-            const res = await callTool(tool, args, caller.token);
+            // Confirmed, so that a write attack really runs.
+            const res = await callConfirmed(tool, args, caller.token);
             expectNoneOf(them, res, `${tool} ${JSON.stringify(args)}`, args);
             // A call stopped by the rate limit would prove nothing.
             expect(JSON.stringify(res), tool).not.toContain("Rate limit reached");
@@ -220,12 +221,12 @@ describe("the other company's people and customers look exactly like strangers",
   it("remove_member and create_order answer the same for B's real people as for made-up ones", async () => {
     const { a, b } = await companies();
     const strip = (t: string) => t.replace(/\S+@\S+/g, "EMAIL");
-    const removeB = await callTool("remove_member", { email: b.memberEmail }, a.admin.token);
-    const removeNobody = await callTool("remove_member", { email: "no.one@nowhere.test" }, a.admin.token);
+    const removeB = await callConfirmed("remove_member", { email: b.memberEmail }, a.admin.token);
+    const removeNobody = await callConfirmed("remove_member", { email: "no.one@nowhere.test" }, a.admin.token);
     expect(strip(removeB.result.content[0].text)).toBe(strip(removeNobody.result.content[0].text));
 
-    const orderB = await callTool("create_order", { customerEmail: b.customerEmail, items: [{ product: "Green Tea (100 bags)", quantity: 1 }] }, a.admin.token);
-    const orderNobody = await callTool(
+    const orderB = await callConfirmed("create_order", { customerEmail: b.customerEmail, items: [{ product: "Green Tea (100 bags)", quantity: 1 }] }, a.admin.token);
+    const orderNobody = await callConfirmed(
       "create_order",
       { customerEmail: "no.one@nowhere.test", items: [{ product: "Green Tea (100 bags)", quantity: 1 }] },
       a.admin.token,

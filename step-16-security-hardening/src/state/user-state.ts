@@ -14,6 +14,13 @@ export const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
 export const WRITE_LIMIT = 20;
 export const WRITE_WINDOW_MS = 60_000;
 
+/** At most this many calls of any kind per user, in this company, in the same window. */
+export const CALL_LIMIT = 120;
+/** At most this many searches: each one runs the AI model, whose daily quota all companies share. */
+export const SEARCH_LIMIT = 20;
+const CALL_LIMITS = { any: CALL_LIMIT, search: SEARCH_LIMIT };
+export type CallKind = keyof typeof CALL_LIMITS;
+
 export type WriteCallResult = { allowed: true } | { allowed: false; retryAfterSeconds: number };
 
 export interface DraftItem {
@@ -107,6 +114,14 @@ export class UserState extends DurableObject {
       CREATE TABLE IF NOT EXISTS write_calls (
         called_at INTEGER NOT NULL -- one row per allowed write call in the last minute
       );
+      CREATE TABLE IF NOT EXISTS calls ( -- the same, for the limits in CALL_LIMITS
+        kind TEXT NOT NULL,
+        called_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS used_confirmations (
+        id TEXT PRIMARY KEY,
+        forget_at INTEGER NOT NULL -- by then the confirmation has expired anyway
+      );
     `);
   }
 
@@ -133,6 +148,37 @@ export class UserState extends DurableObject {
     }
     sql.exec("INSERT INTO write_calls (called_at) VALUES (?)", now);
     return { allowed: true };
+  }
+
+  /** The same sliding window, for calls of any kind and for searches. `count` is how many calls came in one request. */
+  async takeCalls(kind: CallKind, count = 1): Promise<WriteCallResult> {
+    const { sql } = this.ctx.storage;
+    const now = Date.now();
+    sql.exec("DELETE FROM calls WHERE called_at <= ?", now - WRITE_WINDOW_MS);
+    const { calls, oldest } = sql
+      .exec<{ calls: number; oldest: number | null }>("SELECT count(*) AS calls, min(called_at) AS oldest FROM calls WHERE kind = ?", kind)
+      .one();
+    if (calls + count > CALL_LIMITS[kind]) {
+      return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil(((oldest ?? now) + WRITE_WINDOW_MS - now) / 1000)) };
+    }
+    for (let i = 0; i < count; i++) sql.exec("INSERT INTO calls (kind, called_at) VALUES (?, ?)", kind, now);
+    return { allowed: true };
+  }
+
+  /**
+   * Uses up one confirmation (src/confirm). True the first time only: a seal
+   * proves that a confirmation is ours, but not that it is new. Without this,
+   * sending the same confirmed create_order twice would record two orders.
+   */
+  async useConfirmation(id: string, keepSeconds: number): Promise<boolean> {
+    const { sql } = this.ctx.storage;
+    const now = Date.now();
+    sql.exec("DELETE FROM used_confirmations WHERE forget_at <= ?", now);
+    return (
+      sql
+        .exec("INSERT INTO used_confirmations (id, forget_at) VALUES (?, ?) ON CONFLICT (id) DO NOTHING RETURNING id", id, now + (keepSeconds + 1) * 1000)
+        .toArray().length === 1
+    );
   }
 
   /** The user's draft, or null when there is none. */

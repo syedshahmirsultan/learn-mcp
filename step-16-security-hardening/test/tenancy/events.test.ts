@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { companyEvents } from "../../src/state";
-import { callTool, rpc } from "../rpc";
+import { callConfirmed, callTool, rpc } from "../rpc";
 import { newSecret, webhookReceiver } from "../webhook-receiver";
 import { companies, expectNoneOf, type Company } from "./companies";
 
@@ -27,7 +27,7 @@ describe("events across companies", { timeout: 300_000 }, () => {
 
   /** Orders with a total of their own, so an event can be recognised. */
   const order = async (who: Company, quantity: number) =>
-    (await callTool("create_order", { customerEmail: "ayesha@khanstationers.pk", items: [{ product: "Stapler Heavy Duty", quantity }] }, who.admin.token)).result.structuredContent;
+    (await callConfirmed("create_order", { customerEmail: "ayesha@khanstationers.pk", items: [{ product: "Stapler Heavy Duty", quantity }] }, who.admin.token)).result.structuredContent;
 
   it("each company sees its own events and none of the other's, by all three ways", async () => {
     // The webhook URL is the same but for its path: only the company differs.

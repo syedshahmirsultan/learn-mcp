@@ -23,8 +23,8 @@ async function runReport(
   year: number,
   setup?: Parameters<Awaited<ReturnType<typeof introspectWorkflowInstance>>["modify"]>[0],
   end: "complete" | "errored" = "complete",
+  reportId: string = crypto.randomUUID(),
 ) {
-  const reportId = crypto.randomUUID();
   const instance = await introspectWorkflowInstance(env.SALES_REPORT, reportId);
   try {
     // Retries still happen, without the 10, 20 and 40 second waits between them.
@@ -183,6 +183,31 @@ describe("generate_sales_report Workflow", { timeout: 300_000 }, () => {
     expect(row?.error).toContain("no longer a member");
   });
 
+  // The steps before the removal are given their saved results, as a replay
+  // would. The step named is then the first to run after the person has left.
+  const PAGES = [{ first: 1, last: 25, orders: 25 }];
+  const EMPTY: PageTotals = { months: [], products: [], customers: [] };
+  const saved = (value: unknown) => ({ left: false, value });
+  it.each([
+    ["plan-pages", [["start", null]], { pages_total: null, pages_done: 0 }],
+    ["read-page-1", [["start", null], ["plan-pages", saved(PAGES)]], { pages_done: 0 }],
+    ["save-report", [["start", null], ["plan-pages", saved(PAGES)], ["read-page-1", saved(EMPTY)]], { report: null }],
+  ] as const)("stops at %s when the starter was removed mid-run", async (_step, done, untouched) => {
+    const leaver = await signUpTestUser("Leaver mid-run");
+    await seedDemoInto(leaver.orgId);
+    await env.AUTH_DB.prepare("DELETE FROM member WHERE userId = ?1 AND organizationId = ?2").bind(leaver.userId, leaver.orgId).run();
+    const reportId = crypto.randomUUID();
+    await withOwnerDb((db) =>
+      db.query("INSERT INTO sales_reports (org_id, report_id, started_by, year, status) VALUES ($1, $2, $3, $4, 'running')", [leaver.orgId, reportId, leaver.userId, year]),
+    );
+    const { output, row } = await runReport(leaver, year, async (m) => {
+      for (const [name, result] of done) await m.mockStepResult({ name }, result);
+    }, "complete", reportId);
+    expect(output).toMatchObject({ reportId, status: "refused", reason: expect.stringContaining("no longer a member") });
+    expect(row).toMatchObject({ status: "refused", report: null, ...untouched });
+    expect(row?.error).toContain("no longer a member");
+  });
+
   it("refuses a run whose params name another user's report", async () => {
     const first = await runReport(owner, year);
     const colleague = await signUpTestUser("Colleague");
@@ -259,6 +284,8 @@ describe("approval: wait-for-approval and publish", { timeout: 300_000 }, () => 
     await instance.waitForStepResult({ name: "save-report" });
     return { reportId, instance };
   }
+  const auditOf = async (action: string, requestId: string) =>
+    (await withOwnerDb((db) => db.query("SELECT actor_type, actor, result FROM audit_log WHERE org_id = $1 AND action = $2 AND request_id = $3 ORDER BY id", [owner.orgId, action, requestId]))).rows;
   /** What approve_report sends. */
   const approve = async (reportId: string, approverUserId: string) =>
     (await env.SALES_REPORT.get(reportId)).sendEvent({ type: APPROVAL_EVENT, payload: { approverUserId, requestId: "req-approve" } });
@@ -274,6 +301,7 @@ describe("approval: wait-for-approval and publish", { timeout: 300_000 }, () => 
       const row = await rowOf(owner, reportId);
       expect(row).toMatchObject({ status: "published", approved_by: owner.userId, current_step: "publish", error: null });
       expect(row?.published_at).toBeInstanceOf(Date);
+      expect(await auditOf("sales-report: publish", "req-approve")).toEqual([{ actor_type: "user", actor: owner.userId, result: "ok" }]);
     } finally {
       await instance.dispose();
     }
@@ -310,6 +338,19 @@ describe("approval: wait-for-approval and publish", { timeout: 300_000 }, () => 
     }
   });
 
+  it("still publishes when the starter was only demoted: any member may have a report", async () => {
+    const starter = await joinOwnersCompany("admin");
+    const { reportId, instance } = await waitingReport(starter);
+    try {
+      await env.AUTH_DB.prepare("UPDATE member SET role = 'member' WHERE userId = ?1 AND organizationId = ?2").bind(starter.userId, owner.orgId).run();
+      await approve(reportId, owner.userId);
+      await instance.waitForStatus("complete");
+      expect(await rowOf(owner, reportId)).toMatchObject({ status: "published", approved_by: owner.userId });
+    } finally {
+      await instance.dispose();
+    }
+  });
+
   it("refuses an approval it can't read", async () => {
     const { reportId, instance } = await waitingReport(owner);
     try {
@@ -329,6 +370,7 @@ describe("approval: wait-for-approval and publish", { timeout: 300_000 }, () => 
       const row = await rowOf(owner, reportId);
       expect(row).toMatchObject({ status: "expired", current_step: "expire", approved_by: null });
       expect(row?.error).toContain("Nobody approved this report within 7 days");
+      expect(await auditOf("sales-report: expire", "req-test")).toEqual([{ actor_type: "service", actor: "report-closer", result: "ok" }]);
     } finally {
       await instance.dispose();
     }

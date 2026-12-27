@@ -43,6 +43,13 @@ export async function rpc(id: number, method: string, params: object, name?: str
   return JSON.parse(json);
 }
 
+/** The same, saying yes when the tool asks for a confirmation (the two-call fallback). */
+export async function callConfirmed(name: string, args: object = {}, token?: string) {
+  const first = await callTool(name, args, token);
+  const confirmation_token = first.result?.structuredContent?.confirmation_token;
+  return confirmation_token ? callTool(name, { ...args, confirmation_token }, token) : first;
+}
+
 /** Calls one tool as `token`'s user (the shared test user by default). */
 export const callTool = (name: string, args: object = {}, token?: string) =>
   rpc(1, "tools/call", { name, arguments: args }, name, token);

@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { accessTokenFor, signUpTestUser } from "../auth";
-import { callTool, request } from "../rpc";
+import { callConfirmed, callTool, request } from "../rpc";
 import { companies } from "./companies";
 
 // Setting up the two companies (sales data, policies, vectors, in two
@@ -74,7 +74,7 @@ describe("access after removal", () => {
     expect((await callTool("whoami", {}, token)).result.structuredContent.orgId).toBe(b.admin.orgId);
 
     const email = (await env.AUTH_DB.prepare('SELECT email FROM "user" WHERE id = ?1').bind(extra.userId).first<{ email: string }>())!.email;
-    const removed = await callTool("remove_member", { email }, b.admin.token);
+    const removed = await callConfirmed("remove_member", { email }, b.admin.token);
     expect(removed.result.isError, JSON.stringify(removed.result.content)).toBeFalsy();
 
     await expectRefusedEverywhere(token, 403);

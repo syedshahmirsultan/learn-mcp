@@ -1,5 +1,7 @@
+import type { ServerContext } from "@modelcontextprotocol/server";
 import { userState } from "../state";
-import { WRITE_LIMIT } from "../state/user-state";
+import { SEARCH_LIMIT, WRITE_LIMIT } from "../state/user-state";
+import { describeError } from "../redact";
 import type { TenantContext } from "../tenant";
 
 /**
@@ -36,9 +38,9 @@ export function guardWrite<A, R>(
   ctx: Pick<TenantContext, "orgId" | "userId">,
   tool: string,
   checkWith: string,
-  handler: (args: A) => Promise<R>,
+  handler: (args: A, call: ServerContext) => Promise<R>,
 ) {
-  return async (args: A) => {
+  return async (args: A, call: ServerContext) => {
     try {
       const limit = await userState(ctx).takeWriteCall();
       if (!limit.allowed) {
@@ -52,7 +54,7 @@ export function guardWrite<A, R>(
       return toolError(`${tool} could not start just now, so nothing was changed. Wait a moment and try once more; if it fails again, tell the user the sales service is unavailable.`);
     }
     try {
-      return await handler(args);
+      return await handler(args, call);
     } catch (err) {
       logFailure(tool, err);
       return toolError(
@@ -60,6 +62,20 @@ export function guardWrite<A, R>(
       );
     }
   };
+}
+
+/**
+ * Like guard, for a tool that searches with the AI model. Its quota is shared
+ * by every company, so a search has a smaller limit than other reads.
+ */
+export function guardSearch<A, R>(ctx: Pick<TenantContext, "orgId" | "userId">, tool: string, handler: (args: A) => Promise<R>) {
+  return guard(tool, async (args: A) => {
+    const limit = await userState(ctx).takeCalls("search");
+    if (limit.allowed) return handler(args);
+    return toolError(
+      `Rate limit reached: at most ${SEARCH_LIMIT} searches are allowed per user per minute. Nothing was searched. Try ${tool} again in ${limit.retryAfterSeconds} second${limit.retryAfterSeconds === 1 ? "" : "s"}, not sooner. Other tools still work.`,
+    );
+  });
 }
 
 /**
@@ -80,22 +96,7 @@ export function guard<A, R>(tool: string, handler: (args: A) => Promise<R>) {
   };
 }
 
-/**
- * Logs a failure WITHOUT any row data (book lesson 19.10: rows stay out of
- * logs). A Postgres error's message and detail can quote the values involved
- * (for example "Key (org_id, email)=(org_a, ayesha@...) already exists"), so
- * for a database error only its SQLSTATE code and the names of the
- * constraint, table and column are logged. Those name the bug without
- * copying a company's data into the Worker's logs. Other errors (a timeout,
- * a dropped connection) carry no rows, so their message is kept.
- */
+/** Logs a failure without any row data or secret (src/redact.ts). */
 export function logFailure(tool: string, err: unknown): void {
-  const e = err as { name?: string; code?: unknown; constraint?: string; table?: string; column?: string; message?: string };
-  const isPostgresError = typeof e?.code === "string" && /^[0-9A-Z]{5}$/.test(e.code);
-  console.error(
-    `${tool} failed`,
-    isPostgresError
-      ? { kind: "postgres", code: e.code, constraint: e.constraint, table: e.table, column: e.column }
-      : { kind: e?.name ?? "error", message: e?.message ?? String(err) },
-  );
+  console.error(`${tool} failed`, describeError(err));
 }

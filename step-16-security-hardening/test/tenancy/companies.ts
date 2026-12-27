@@ -3,7 +3,7 @@ import { accessTokenFor, signUpTestUser, type TestUser } from "../auth";
 import { embedProductDescriptions, loadPolicies } from "../../db/load-policies";
 import { testEmbedder } from "../../src/embeddings/test-embedder";
 import { withOwnerDb } from "../owner-db";
-import { callTool } from "../rpc";
+import { callConfirmed, callTool } from "../rpc";
 import { seedDemoInto } from "../sales";
 
 /**
@@ -63,7 +63,7 @@ export function companies(): Promise<Companies> {
       build(bAdmin, bPerson, B_MARKER, "enterprise"),
     ]);
     // B has settings, and they're in B's cache entry.
-    await callTool("update_company_settings", { currency: "AED", fiscalYearStartMonth: 4, salesThreshold: 424242 }, bAdmin.token);
+    await callConfirmed("update_company_settings", { currency: "AED", fiscalYearStartMonth: 4, salesThreshold: 424242 }, bAdmin.token);
     await callTool("get_company_settings", {}, bAdmin.token);
     // Both have a company playbook, with their marker in every list, so a
     // test can search for it in anything the other company receives.
@@ -71,7 +71,7 @@ export function companies(): Promise<Companies> {
       [
         [aAdmin, A_MARKER],
         [bAdmin, B_MARKER],
-      ].map(([admin, marker]) => callTool("update_company_playbook", playbookFor(marker as string), (admin as TestUser).token)),
+      ].map(([admin, marker]) => callConfirmed("update_company_playbook", playbookFor(marker as string), (admin as TestUser).token)),
     );
     return { a, b };
   })());

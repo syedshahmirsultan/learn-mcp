@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { todayUtc } from "../sales/create-order";
+import { hasHidden, oneLine } from "../untrusted";
 import type { CsvRow } from "./csv";
 
 /** A CSV row whose values make sense. The customer and product still have to be looked up. */
@@ -15,8 +16,12 @@ export interface ValidRow {
 
 const MAX_QUANTITY = 10_000; // The same limit create_order has.
 
-/** A value from the file inside a message: quoted, and cut short. */
-export const quote = (value: string) => JSON.stringify(value.length > 80 ? `${value.slice(0, 80)}...` : value);
+// The same limits create_order has, so that an import can't bring in what the tool refuses.
+const MAX_EMAIL = 254;
+const MAX_PRODUCT = 120;
+
+/** A value from the file inside a message: quoted, on one line, and cut short. */
+export const quote = (value: string) => JSON.stringify(oneLine(value, 80));
 
 /**
  * Turns a row's text into values, or says everything that is wrong with it, so
@@ -38,7 +43,13 @@ export function validateRow(r: CsvRow): ValidRow | { row: number; reason: string
     problems.push(`order_date ${r.order_date} is before 2000-01-01.`);
   }
   if (!r.customer_email) problems.push("customer_email is empty.");
+  else if (r.customer_email.length > MAX_EMAIL || !z.email().safeParse(r.customer_email).success) {
+    problems.push(`customer_email ${quote(r.customer_email)} is not an email address.`);
+  }
   if (!r.product) problems.push("product is empty.");
+  else if (r.product.length > MAX_PRODUCT || hasHidden(r.product)) {
+    problems.push(`product ${quote(r.product)} is not a product name: one line of plain text, at most ${MAX_PRODUCT} characters.`);
+  }
 
   const quantity = /^\d{1,9}$/.test(r.quantity) ? Number(r.quantity) : 0;
   if (quantity < 1 || quantity > MAX_QUANTITY) {

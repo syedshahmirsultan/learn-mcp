@@ -1,12 +1,15 @@
 import type { Client } from "pg";
 import { z } from "zod";
 import { roleInCompany } from "../auth/create-auth";
-import { forTenant, lookupPlacement } from "../db/tenant";
+import { forService, forTenant, lookupPlacement } from "../db/tenant";
 import { publishAfter, type EventQueue } from "../events/queue";
 import { lockOrders } from "../sales/create-order";
 import type { TenantEnvelope } from "../tenant/context";
+import { asService, TenantEnvelopeInput } from "../tenant/service";
+import { recordAudit } from "../audit";
 import { logFailure } from "../tools/errors";
-import { IMPORT_ROLE, type OrderImportMessage } from "./queue";
+import { MAX_BYTES } from "./csv";
+import { IMPORT_ROLE, ROWS_PER_MESSAGE, type OrderImportMessage } from "./queue";
 import { quote, validateRow, type ValidRow } from "./rows";
 import { failRows, findImport, handledRows, lookUp, refuseImport, saveOrders } from "./store";
 
@@ -31,27 +34,30 @@ import { failRows, findImport, handledRows, lookUp, refuseImport, saveOrders } f
  */
 
 /** Checked again on arrival: a message is data, and an older version of the Worker may have sent it. */
-const Message = z.object({
-  tenant: z.object({ orgId: z.string().min(1), userId: z.string().min(1), requestId: z.string().min(1) }),
+const Value = z.string().max(MAX_BYTES); // validateRow gives a value that is too long its own reason
+const Message = z.strictObject({
+  tenant: TenantEnvelopeInput,
   importId: z.uuid(),
   rows: z
     .array(
-      z.object({
-        row: z.number().int().min(2),
-        order_date: z.string(),
-        customer_email: z.string(),
-        product: z.string(),
-        quantity: z.string(),
-        unit_price: z.string().optional(),
-        problem: z.string().optional(),
+      z.strictObject({
+        row: z.number().int().min(2).max(MAX_BYTES),
+        order_date: Value,
+        customer_email: Value,
+        product: Value,
+        quantity: Value,
+        unit_price: Value.optional(),
+        problem: z.string().max(500).optional(),
       }),
     )
-    .min(1),
+    .min(1)
+    .max(ROWS_PER_MESSAGE),
 }) satisfies z.ZodType<OrderImportMessage>;
 
 /** The import-orders queue: save the valid rows as orders, and record the rest as failed. */
 async function importOrders(authDb: D1Database, { tenant, importId, rows }: OrderImportMessage): Promise<void> {
-  await inImport(tenant, importId, async (db) => {
+  const inCompany: InCompany = async (work) => forTenant({ orgId: tenant.orgId, placement: await lookupPlacement(tenant.orgId) }, work);
+  await inImport(inCompany, tenant, importId, async (db) => {
     // A message can arrive twice. Rows that already have a result are done.
     const handled = await handledRows(db, tenant.orgId, importId, rows.map((r) => r.row));
     const todo = rows.filter((r) => !handled.has(r.row));
@@ -86,10 +92,12 @@ async function importOrders(authDb: D1Database, { tenant, importId, rows }: Orde
     if (refusal) {
       console.warn("import refused", { ...tenant, importId, refusal });
       await refuseImport(db, tenant.orgId, importId, refusal);
+      await recordAudit(db, tenant.orgId, { by: tenant, action: "import: save orders", result: "forbidden" });
       return;
     }
     await saveOrders(db, tenant, importId, orders);
     await failRows(db, tenant.orgId, importId, failed);
+    await recordAudit(db, tenant.orgId, { by: tenant, action: "import: save orders", result: "ok" });
   });
 }
 
@@ -98,13 +106,23 @@ async function importOrders(authDb: D1Database, { tenant, importId, rows }: Orde
  * recorded as failed, so the import still finishes. Rows that do have a result
  * keep it: the last try may have saved them just before its connection broke.
  *
- * No membership check: this saves no orders, and the import has to finish even
- * if the person has left.
+ * No person is behind this, and the import has to finish even if the one who
+ * started it has left. So it doesn't act in their name: it runs as the
+ * import-closer service, whose Postgres role can mark rows as failed but can't
+ * save an order.
  */
 async function failDeadRows({ tenant, importId, rows }: OrderImportMessage): Promise<void> {
   const reason = "The import service could not save this row after several tries. No order was saved for it.";
-  await inImport(tenant, importId, (db) => failRows(db, tenant.orgId, importId, rows.map(({ row }) => ({ row, reason }))));
+  const closer = asService("import-closer", tenant);
+  console.warn("import rows closed after every try failed", { ...closer, importId, rows: rows.length });
+  await inImport((work) => forService(closer, work), tenant, importId, async (db) => {
+    await failRows(db, tenant.orgId, importId, rows.map(({ row }) => ({ row, reason })));
+    await recordAudit(db, tenant.orgId, { by: closer, action: "import: close failed rows", result: "ok" });
+  });
 }
+
+/** One transaction in the company's own database, as the person's import or as the service. */
+type InCompany = (work: (db: Client) => Promise<void>) => Promise<void>;
 
 /**
  * Runs `work` in one transaction in the company's own database (the step 7
@@ -114,9 +132,8 @@ async function failDeadRows({ tenant, importId, rows }: OrderImportMessage): Pro
  * lockOrders comes first: messages of one company take turns, so when the same
  * message is delivered twice at once, the second sees what the first saved.
  */
-async function inImport({ orgId, userId, requestId }: TenantEnvelope, importId: string, work: (db: Client) => Promise<void>): Promise<void> {
-  const placement = await lookupPlacement(orgId);
-  await forTenant({ orgId, placement }, async (db) => {
+async function inImport(inCompany: InCompany, { orgId, userId, requestId }: TenantEnvelope, importId: string, work: (db: Client) => Promise<void>): Promise<void> {
+  await inCompany(async (db) => {
     await lockOrders(db, orgId);
     const record = await findImport(db, orgId, importId);
     if (!record || record.created_by !== userId) {

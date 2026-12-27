@@ -23,6 +23,9 @@ export default defineConfig({
 		previewUrls: false,
 		observability: {
 			enabled: true,
+			// Cloudflare logs each request's URL. During a sign-in that URL can hold
+			// a one-time code or an invitation's ID, so the part after "?" is left out.
+			redactQueryString: true,
 		},
 		// The Durable Object classes this Worker owns. "sqlite" gives every object
 		// its own SQLite database (the only kind the free plan allows). This entry
@@ -111,6 +114,10 @@ export default defineConfig({
 			// A secret: .dev.vars locally, and in production set by you in your own
 			// terminal with `npx cf workers secrets update BETTER_AUTH_SECRET`.
 			BETTER_AUTH_SECRET: bindings.secret(),
+			// The HMAC key that seals confirmations (src/confirm), at least 32
+			// bytes. Its own key, so changing it never signs anyone out. Set it with
+			// `npx cf workers secrets update CONFIRMATION_SECRET`.
+			CONFIRMATION_SECRET: bindings.secret(),
 			// The sign-in database: D1 learn-mcp-step-16-auth. Better Auth keeps
 			// users, sessions, companies (organizations), members and OAuth clients
 			// and tokens here. Sales data lives in Neon (HYPERDRIVE). Its
@@ -179,7 +186,7 @@ export default defineConfig({
 			// step-16-dev using CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
 			// from the git-ignored .env file.
 			HYPERDRIVE: bindings.hyperdrive({
-				id: "00000000000000000000000000000000",
+				id: "8200a8c06adf4d2dbbfde7b7c38f10c3",
 			}),
 			// No HYPERDRIVE_ENTERPRISE_1 here yet, as in steps 11 to 15: the free plan
 			// allows 10 Hyperdrive configs per account, and the first account's are

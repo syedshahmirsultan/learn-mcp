@@ -36,6 +36,8 @@ import { createSkills } from "./skills";
 import { attachTasks } from "./tasks";
 import { attachEvents } from "./events";
 import { embedderFromEnv } from "./embeddings/embed";
+import { auditTools } from "./audit";
+import { announceScopes } from "./auth/require-scope";
 import type { TenantContext } from "./tenant";
 
 /**
@@ -59,6 +61,10 @@ export function createServer(ctx: TenantContext): McpServer {
     name: "learn-mcp-step-16",
     version: "0.5.0",
   });
+
+  // Before the first tool: every one registered below is in the audit log.
+  auditTools(server, ctx);
+  announceScopes(server);
 
   // Built here and passed in, so no tool imports the Worker's env: a tool that
   // could read env could also reach a database binding and skip the tenant router.

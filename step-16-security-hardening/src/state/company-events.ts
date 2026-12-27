@@ -1,7 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
 import { matches, type OutboxEvent } from "../events/outbox";
 import type { EventMessage } from "../events/queue";
+import { describeError } from "../redact";
 import type { TenantEnvelope } from "../tenant/context";
+import type { ServiceEnvelope } from "../tenant/service";
 
 /** At most this many webhook subscriptions per user in one company. */
 export const MAX_SUBSCRIPTIONS = 20;
@@ -305,9 +307,10 @@ export class CompanyEvents extends DurableObject {
   /**
    * Called BEFORE a transaction that may add events. If the Worker stops right
    * after the commit, or the queue refuses the message, the alarm sends that
-   * message about a minute later.
+   * message about a minute later, as the event-publisher service: an alarm has
+   * no person behind it.
    */
-  async expectEvents(tenant: TenantEnvelope): Promise<void> {
+  async expectEvents(tenant: ServiceEnvelope<"event-publisher">): Promise<void> {
     const now = Date.now();
     // A sweep that is already due soon keeps its time: moving it on each call
     // would put it off for ever in a busy company. armed_at makes the alarm run
@@ -327,10 +330,10 @@ export class CompanyEvents extends DurableObject {
     if (sweep && sweep.due_at <= Date.now()) {
       let sent = true;
       try {
-        await this.queue.send({ kind: "publish", tenant: JSON.parse(sweep.tenant) as TenantEnvelope });
+        await this.queue.send({ kind: "publish", tenant: JSON.parse(sweep.tenant) as ServiceEnvelope<"event-publisher"> });
       } catch (err) {
         sent = false;
-        console.error("event sweep: the queue refused the message, trying again in a minute", { message: (err as Error).message });
+        console.error("event sweep: the queue refused the message, trying again in a minute", { error: describeError(err) });
       }
       // Read again: another call may have come in while the message was sent.
       const { armed_at } = sql.exec<{ armed_at: number }>("SELECT armed_at FROM sweep").one();

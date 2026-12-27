@@ -2,12 +2,13 @@ import { env } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import { forTenant } from "../src/db/tenant";
+import { UNTRUSTED } from "../src/untrusted";
 import { insertOrder, submitDraftOrder } from "../src/sales/create-order";
 import { userState } from "../src/state";
 import { MAX_LINE_QUANTITY, SUBMIT_TIMEOUT_MS } from "../src/state/user-state";
 import { accessTokenFor, signUpTestUser, type TestUser } from "./auth";
 import { withOwnerDb } from "./owner-db";
-import { callTool, rpc } from "./rpc";
+import { callConfirmed, rpc } from "./rpc";
 import { envelopeOf, seedDemoInto } from "./sales";
 
 // The draft tools, called over MCP. Each call is its own stateless request,
@@ -23,7 +24,7 @@ beforeAll(async () => {
   await seedDemoInto(ana.orgId);
 }, 600_000);
 
-const call = async (tool: string, args: object = {}, user = ana) => (await callTool(tool, args, user.token)).result;
+const call = async (tool: string, args: object = {}, user = ana) => (await callConfirmed(tool, args, user.token)).result;
 const textOf = (res: any) => res.content[0].text as string;
 
 const orderCount = () =>
@@ -41,6 +42,7 @@ describe("building a draft", () => {
     await call("add_to_draft", { items: [{ product: "green tea (100 BAGS)", quantity: 2 }] });
     await call("add_to_draft", { items: [{ product: TEA, quantity: 3 }, { product: PAPER, quantity: 1 }] });
     expect((await call("view_draft")).structuredContent).toEqual({
+      untrusted_text: UNTRUSTED,
       has_draft: true,
       customerEmail: AYESHA,
       orderDate: null,

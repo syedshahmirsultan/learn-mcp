@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { callTool } from "./rpc";
+import { callConfirmed, callTool } from "./rpc";
 import { MARKER, twoCompanies } from "./two-companies";
 
 // The OrderForm widget's two calls, as the host makes them for the signed-in
@@ -38,7 +38,7 @@ describe("the form's submit: create_order called back through the host", () => {
 
     // The same shape OrderForm.tsx builds from its fields.
     const fromWidget = { customerEmail: "ayesha@khanstationers.pk", items: [{ product: "Green Tea (100 bags)", quantity: 3 }] };
-    const created = (await callTool("create_order", fromWidget, a.token)).result;
+    const created = (await callConfirmed("create_order", fromWidget, a.token)).result;
     expect(created.isError).toBeFalsy();
     expect(created.structuredContent.lines).toEqual([expect.objectContaining({ product: "Green Tea (100 bags)", quantity: 3 })]);
 

@@ -1,10 +1,13 @@
 import { z } from "zod";
 import { markdownTable } from "../sales/format";
 import type { Draft } from "../state/user-state";
+import { UntrustedNote } from "./inputs";
+import { marked, UNTRUSTED } from "../untrusted";
 
 // What the draft tools share: the shape they return and how they show it.
 
 export const DraftOutput = z.object({
+  untrusted_text: UntrustedNote,
   has_draft: z.boolean().describe("false when the user has no draft order."),
   customerEmail: z.string().nullable().describe("The customer's email, or null if not set yet."),
   orderDate: z.string().nullable().describe("YYYY-MM-DD, or null for the day the draft is submitted."),
@@ -14,6 +17,7 @@ export const DraftOutput = z.object({
 
 export function draftResult(draft: Draft | null, heading: string) {
   const structuredContent = {
+    untrusted_text: UNTRUSTED,
     has_draft: draft !== null,
     customerEmail: draft?.customerEmail ?? null,
     orderDate: draft?.orderDate ?? null,
@@ -35,7 +39,7 @@ export function draftResult(draft: Draft | null, heading: string) {
         : "Not an order yet: nothing is recorded until submit_draft. Prices are set then, at that moment's list price.",
     );
   }
-  return { content: [{ type: "text" as const, text: lines.join("\n") }], structuredContent };
+  return { content: [{ type: "text" as const, text: marked(lines.join("\n")) }], structuredContent };
 }
 
 export const UNFINISHED =

@@ -6,7 +6,7 @@ import { getReportTask } from "../src/tasks/report-task";
 import type { TenantContext } from "../src/tenant";
 import { accessTokenFor, signUpTestUser, type TestUser } from "./auth";
 import { withOwnerDb } from "./owner-db";
-import { callTool, rpc } from "./rpc";
+import { callConfirmed, callTool, rpc } from "./rpc";
 import { seedDemoInto } from "./sales";
 
 // generate_sales_report as an MCP task, called over MCP as a client that
@@ -83,7 +83,7 @@ describe("sales report tasks", { timeout: 300_000 }, () => {
     expect(status.structuredContent).toMatchObject({ report_id: handle.taskId, status: "awaiting_approval" });
 
     // Approving it later doesn't change the ended task's result.
-    await callTool("approve_report", { report_id: handle.taskId }, admin.token);
+    await callConfirmed("approve_report", { report_id: handle.taskId }, admin.token);
     await run.waitForStatus("complete");
     const later = (await task(colleague, handle.taskId)).result;
     expect(later.status).toBe("completed");

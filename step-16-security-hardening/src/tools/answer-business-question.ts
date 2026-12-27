@@ -1,14 +1,18 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { needsScope } from "../auth/require-scope";
 import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/tenant";
 import { hasOrders } from "../sales/has-data";
 import { markdownTable, NO_DATA_HINT } from "../sales/format";
 import { answerQuestion, QUESTION_NAMES, QUESTIONS, type Question } from "../sales/questions";
 import { guard } from "./errors";
+import { UntrustedNote } from "./inputs";
+import { marked, UNTRUSTED } from "../untrusted";
 
 const Cell = z.union([z.string(), z.number(), z.null()]);
 const AnswerOutput = z.object({
+  untrusted_text: UntrustedNote,
   question: z.enum(QUESTION_NAMES),
   title: z.string(),
   year: z.number().int().nullable().describe("The year answered, or null for all years."),
@@ -29,7 +33,7 @@ export function registerAnswerBusinessQuestion(server: McpServer, ctx: TenantCon
       description:
         `Answer a business question about the user's company's sales from the normalized sales database. Pick the question that fits the user's request: ${menu}. ` +
         "Use this for a quick answer in words to a question about revenue, products, customers, cities or prices. When the user wants to SEE a trend, ranking or breakdown by month, product or customer (a chart), use get_sales_summary instead; to see individual orders, list_orders. It only answers these ten questions with fixed queries and never runs SQL you write; if the user asks something else, pick the closest question and say what it covers, or explain that it can't be answered yet.",
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         question: z.enum(QUESTION_NAMES).describe("Which question to answer."),
         year: z
           .number({ error: "year must be a whole number such as 2025, or left out for all years." })
@@ -47,6 +51,7 @@ export function registerAnswerBusinessQuestion(server: McpServer, ctx: TenantCon
           .describe("For ranked questions (top_products, best_customers, inactive_customers, slow_products): how many rows to return. Default 10."),
       }),
       outputSchema: AnswerOutput,
+      ...needsScope("sales:read"),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     guard("answer_business_question", async ({ question, year, limit }) => {
@@ -63,8 +68,8 @@ export function registerAnswerBusinessQuestion(server: McpServer, ctx: TenantCon
       const heading = `${q.title}${usedYear ? ` (${usedYear})` : q.inputs.includes("year") ? " (all years)" : ""}`;
       const text = hasData ? `${heading}\n\n${markdownTable(rows)}` : `${heading}\n\n${NO_DATA_HINT}`;
       return {
-        content: [{ type: "text" as const, text }],
-        structuredContent: { question, title: q.title, year: usedYear, rows },
+        content: [{ type: "text" as const, text: marked(text) }],
+        structuredContent: { untrusted_text: UNTRUSTED, question, title: q.title, year: usedYear, rows },
       };
     }),
   );

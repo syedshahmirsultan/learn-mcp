@@ -1,6 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { MemberError, removeMember } from "../company/members";
+import { needsScope } from "../auth/require-scope";
+import { confirmationInput, confirmFirst } from "../confirm";
+import { findMember, MemberError, removeMember } from "../company/members";
 import { requiresRole, type TenantContext } from "../tenant";
 import { guardWrite, toolError } from "./errors";
 
@@ -21,18 +23,25 @@ export function registerRemoveMember(server: McpServer, ctx: TenantContext): voi
           .email({ error: "email must be an email address." })
           .max(254, { error: "email can be at most 254 characters." })
           .describe("The email of the member to remove, as list_company_members shows it."),
+        ...confirmationInput,
       }),
       outputSchema: z.object({
         email: z.string().describe("Who was removed."),
         role: z.enum(["admin", "member"]).describe("The role they had."),
       }),
+      ...needsScope("company:admin"),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    guardWrite(ctx, "remove_member", "list_company_members", async ({ email }) => {
+    guardWrite(ctx, "remove_member", "list_company_members", async (args, call) => {
       const forbidden = requiresRole(ctx, "admin");
       if (forbidden) return toolError(forbidden);
       try {
-        const removed = await removeMember(ctx, email);
+        const member = await findMember(ctx, args.email);
+        const message = `Remove ${member.email} (${member.role}) from your company. They lose access at once, and can only come back with a new invitation.`;
+        const stop = await confirmFirst(ctx, call, { tool: "remove_member", args, message, word: member.email });
+        if (stop) return stop;
+
+        const removed = await removeMember(ctx, args.email);
         return {
           content: [{ type: "text" as const, text: `Removed ${removed.email} (${removed.role}) from the company. They lose access on their next request.` }],
           structuredContent: removed,

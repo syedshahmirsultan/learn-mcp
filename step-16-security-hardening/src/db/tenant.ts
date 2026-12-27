@@ -1,6 +1,7 @@
 import type { Client } from "pg";
 import { env } from "cloudflare:workers";
 import type { Placement, TenantContext } from "../tenant/context";
+import { SERVICE_ROLES, type ServiceEnvelope } from "../tenant/service";
 import { withDb } from "./client";
 import { connectionStringFor, dedicatedHyperdrive, isDedicatedBinding } from "./router";
 
@@ -40,6 +41,28 @@ export async function forTenant<T>(
   fn: (db: Client) => Promise<T>,
   options: { readOnly?: boolean } = {},
 ): Promise<T> {
+  return inTransaction(ctx, fn, options);
+}
+
+/**
+ * The same, for a job with no person behind it (src/tenant/service.ts): one
+ * transaction for one company, as the service's own Postgres role, which can
+ * do that job and nothing else (migration 0020).
+ *
+ * There is no request to resolve the company's database once, so it is looked
+ * up here. The role name comes from our own table of services, never from the
+ * message.
+ */
+export async function forService<T>(who: ServiceEnvelope, fn: (db: Client) => Promise<T>, options: { readOnly?: boolean } = {}): Promise<T> {
+  const placement = await lookupPlacement(who.orgId);
+  return inTransaction({ orgId: who.orgId, placement }, fn, { ...options, role: SERVICE_ROLES[who.service] });
+}
+
+async function inTransaction<T>(
+  ctx: Pick<TenantContext, "orgId" | "placement">,
+  fn: (db: Client) => Promise<T>,
+  options: { readOnly?: boolean; role?: (typeof SERVICE_ROLES)[keyof typeof SERVICE_ROLES] },
+): Promise<T> {
   // Fail closed in code as well as in the database: never run with no company.
   if (!ctx.orgId) throw new Error("forTenant needs the caller's company");
   // The tenant router picks the company's database: shared or dedicated.
@@ -49,6 +72,8 @@ export async function forTenant<T>(
     await db.query(options.readOnly ? "BEGIN READ ONLY" : "BEGIN");
     try {
       await db.query("SELECT set_config('app.tenant_id', $1, true)", [ctx.orgId]);
+      // LOCAL, like the company: it ends with this transaction.
+      if (options.role) await db.query(`SET LOCAL ROLE ${options.role}`);
       const result = await fn(db);
       await db.query("COMMIT");
       return result;

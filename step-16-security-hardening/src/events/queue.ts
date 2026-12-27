@@ -1,4 +1,5 @@
 import type { TenantEnvelope } from "../tenant/context";
+import { asService, type ServiceEnvelope } from "../tenant/service";
 import { companyEvents } from "../state";
 import { logFailure } from "../tools/errors";
 
@@ -8,16 +9,18 @@ import { logFailure } from "../tools/errors";
  *
  * - publish: look in this company's outbox for events nobody has sent on yet.
  *   It names no event, so one message too many does no harm, and any message
- *   catches up on everything before it.
+ *   catches up on everything before it. No person is behind it, so it is sent
+ *   by, and runs as, the event-publisher service.
  * - deliver: send one event to one subscription. Each has its own message, so
  *   one slow or broken endpoint never holds up another.
  *
- * `tenant` is the step 7 envelope: the company, and the user and request that
- * caused the event. The subscriber is somebody else, and is looked up in the
- * company's own CompanyEvents object.
+ * A deliver message's `tenant` is the step 7 envelope: the company, and the
+ * user and request that caused the event. It is sent FOR somebody else, the
+ * subscriber, who is looked up in the company's own CompanyEvents object and
+ * must still be a member at that moment.
  */
 export type EventMessage =
-  | { kind: "publish"; tenant: TenantEnvelope }
+  | { kind: "publish"; tenant: ServiceEnvelope<"event-publisher"> }
   | { kind: "deliver"; tenant: TenantEnvelope; subscriptionId: string; eventId: string };
 
 /** What a tool needs from the queue: only the sending side. */
@@ -35,8 +38,9 @@ export type EventQueue = Pick<Queue<EventMessage>, "send">;
  *   it was saved: the alarm looks, and sends the event only if it was.
  */
 export async function publishAfter<T>(tenant: TenantEnvelope, queue: EventQueue, save: () => Promise<T>): Promise<T> {
-  await companyEvents(tenant).expectEvents(tenant).catch((err: unknown) => logFailure("events: set the alarm", err));
+  const publisher = asService("event-publisher", tenant);
+  await companyEvents(tenant).expectEvents(publisher).catch((err: unknown) => logFailure("events: set the alarm", err));
   const result = await save();
-  await queue.send({ kind: "publish", tenant }).catch((err: unknown) => logFailure("events: publish message", err));
+  await queue.send({ kind: "publish", tenant: publisher }).catch((err: unknown) => logFailure("events: publish message", err));
   return result;
 }

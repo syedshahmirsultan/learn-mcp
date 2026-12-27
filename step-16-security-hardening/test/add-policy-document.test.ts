@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { accessTokenFor, signUpTestUser, type TestUser } from "./auth";
 import { withOwnerDb } from "./owner-db";
-import { callTool } from "./rpc";
+import { callConfirmed, callTool } from "./rpc";
 
 /**
  * add_policy_document over MCP: admin-only, one passage per rule, replaces
@@ -33,7 +33,7 @@ beforeAll(async () => {
   await people();
 }, 300_000);
 
-const add = async (user: TestUser, args: object) => (await callTool("add_policy_document", args, user.token)).result;
+const add = async (user: TestUser, args: object) => (await callConfirmed("add_policy_document", args, user.token)).result;
 
 /** A company's stored copy of a document, read by the owner. */
 const stored = (orgId: string, documentId: string) =>

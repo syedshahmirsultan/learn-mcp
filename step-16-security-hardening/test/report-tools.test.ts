@@ -3,7 +3,7 @@ import { introspectWorkflow, introspectWorkflowInstance } from "cloudflare:test"
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { accessTokenFor, signUpTestUser, type TestUser } from "./auth";
 import { withOwnerDb } from "./owner-db";
-import { callTool } from "./rpc";
+import { callConfirmed, callTool } from "./rpc";
 import { seedDemoInto } from "./sales";
 
 // start_sales_report and get_report_status, called over MCP: a report started
@@ -94,15 +94,15 @@ describe("sales report tools", { timeout: 300_000 }, () => {
     expect((await status(colleague)).structuredContent.report_id).toBe(report_id);
 
     // The colleague is a plain member: they may not approve, not even their own report.
-    const notAdmin = (await callTool("approve_report", { report_id }, colleague.token)).result;
+    const notAdmin = (await callConfirmed("approve_report", { report_id }, colleague.token)).result;
     expect(notAdmin.isError).toBe(true);
     expect(notAdmin.content[0].text).toContain("403 Forbidden");
     // Another company's admin can't find it.
-    const outsiders = (await callTool("approve_report", { report_id }, outsider.token)).result;
+    const outsiders = (await callConfirmed("approve_report", { report_id }, outsider.token)).result;
     expect(outsiders.content[0].text).toContain("There is no report with this ID in this company");
 
     // The company's admin approves it; the run wakes up and publishes it.
-    const approved = (await callTool("approve_report", { report_id }, admin.token)).result;
+    const approved = (await callConfirmed("approve_report", { report_id }, admin.token)).result;
     expect(approved.structuredContent).toEqual({ report_id, status: "approval_sent" });
     await run.waitForStatus("complete");
     expect(await run.getOutput()).toEqual({ reportId: report_id, status: "published" });
@@ -112,13 +112,13 @@ describe("sales report tools", { timeout: 300_000 }, () => {
     expect(published.content[0].text).toContain("approved and published");
 
     // Approving again sends nothing.
-    expect((await callTool("approve_report", { report_id }, admin.token)).result.structuredContent).toEqual({ report_id, status: "already_published" });
+    expect((await callConfirmed("approve_report", { report_id }, admin.token)).result.structuredContent).toEqual({ report_id, status: "already_published" });
   });
 
   it("won't approve a report that is still being built", async () => {
     await clearOpenReports(admin);
     const reportId = await rowWithoutRun(admin, "running");
-    const res = (await callTool("approve_report", { report_id: reportId }, admin.token)).result;
+    const res = (await callConfirmed("approve_report", { report_id: reportId }, admin.token)).result;
     expect(res.isError).toBe(true);
     expect(res.content[0].text).toContain("still being built");
     await clearOpenReports(admin);

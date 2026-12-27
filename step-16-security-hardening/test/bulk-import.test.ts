@@ -4,7 +4,7 @@ import { CsvError, fileHash, MAX_BYTES, MAX_ROWS, parseOrdersCsv } from "../src/
 import type { OrderImportMessage } from "../src/imports/queue";
 import { accessTokenFor, signUpTestUser, type TestUser } from "./auth";
 import { withOwnerDb } from "./owner-db";
-import { callTool, rpc } from "./rpc";
+import { callConfirmed, rpc } from "./rpc";
 
 // bulk_import_orders: checks the CSV, records the import, and puts the rows on
 // the queue. The queue is replaced by a recorder here, so each test sees
@@ -83,7 +83,7 @@ describe("bulk_import_orders", { timeout: 180_000 }, () => {
       return undefined as never;
     });
 
-  const run = async (csv: string, user = admin) => (await callTool("bulk_import_orders", { csv }, user.token)).result;
+  const run = async (csv: string, user = admin) => (await callConfirmed("bulk_import_orders", { csv }, user.token)).result;
   const importsOf = (orgId: string) =>
     withOwnerDb(async (db) => (await db.query("SELECT import_id, created_by, total_rows, status FROM imports WHERE org_id = $1 ORDER BY created_at", [orgId])).rows);
 
@@ -191,7 +191,7 @@ describe("bulk_import_orders", { timeout: 180_000 }, () => {
     }
     // Too long for the schema, and a company as an extra argument.
     expect((await run("x".repeat(MAX_BYTES + 1))).isError).toBe(true);
-    expect((await callTool("bulk_import_orders", { csv: newFile(1), org_id: "org_other" }, admin.token)).result.isError).toBe(true);
+    expect((await callConfirmed("bulk_import_orders", { csv: newFile(1), org_id: "org_other" }, admin.token)).result.isError).toBe(true);
     expect(sent).toEqual([]);
     expect(await importsOf(admin.orgId)).toHaveLength(before);
   });

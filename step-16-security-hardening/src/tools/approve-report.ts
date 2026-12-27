@@ -1,5 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { needsScope } from "../auth/require-scope";
+import { confirmationInput, confirmFirst } from "../confirm";
 import { forTenant } from "../db/tenant";
 import { APPROVAL_EVENT, type ApprovalEvent } from "../reports/report";
 import type { ReportWorkflow } from "../reports/runs";
@@ -38,14 +40,17 @@ export function registerApproveReport(server: McpServer, ctx: TenantContext, wor
         "It answers straight away; the report is published within seconds, unless someone lost the right to it. Confirm with get_report_status.",
       inputSchema: z.strictObject({
         report_id: z.uuid({ error: "report_id must be the ID start_sales_report returned." }).describe("The report to approve, as get_report_status shows it."),
+        ...confirmationInput,
       }),
       outputSchema: Output,
       // It changes a report's state (not read-only) but removes nothing (not
       // destructive). Approving again changes nothing more (idempotent). Only
       // this server's own Workflow and database (not open-world).
+      ...needsScope("company:admin"),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    guardWrite(ctx, "approve_report", "get_report_status", async ({ report_id }: { report_id: string }) => {
+    guardWrite(ctx, "approve_report", "get_report_status", async (args: { report_id: string; confirmation_token?: string }, call) => {
+      const { report_id } = args;
       // The role from step 4, read from the membership table on THIS request.
       const forbidden = requiresRole(ctx, "admin");
       if (forbidden) return toolError(forbidden);
@@ -63,6 +68,11 @@ export function registerApproveReport(server: McpServer, ctx: TenantContext, wor
       if (row.status !== "awaiting_approval") {
         return toolError(`Report ${report_id} has ended (${row.status}) and can't be approved: ${row.error ?? ""} Start a new report with start_sales_report.`);
       }
+
+      const years = row.through_year && row.through_year !== row.year ? `${row.year} to ${row.through_year}` : `${row.year}`;
+      const message = `Approve the ${years} sales report, started by ${row.started_by === ctx.userId ? "you" : "a colleague"}, and publish it to your company. A published report can't be unpublished.\nReport ID: ${report_id}`;
+      const stop = await confirmFirst(ctx, call, { tool: "approve_report", args, message, word: "approve" });
+      if (stop) return stop;
 
       const approval: ApprovalEvent = { approverUserId: ctx.userId, requestId: ctx.requestId };
       try {

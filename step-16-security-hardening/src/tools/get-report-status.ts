@@ -1,6 +1,7 @@
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { needsScope } from "../auth/require-scope";
 import { forTenant } from "../db/tenant";
 import { yearsOf } from "../reports/report";
 import { runIsDead, type ReportWorkflow } from "../reports/runs";
@@ -9,8 +10,11 @@ import { FullReport, summarize, Summary, summaryLines } from "../reports/summary
 import type { TenantContext } from "../tenant";
 import { widgetUri } from "../widgets/resources";
 import { guard, toolError } from "./errors";
+import { UntrustedNote } from "./inputs";
+import { UNTRUSTED } from "../untrusted";
 
 const Output = z.object({
+  untrusted_text: UntrustedNote,
   report_id: z.string(),
   year: z.number().int(),
   through_year: z.number().int().describe("The last year covered: the same as year for a report over one year."),
@@ -67,6 +71,7 @@ export function registerGetReportStatus(server: McpServer, ctx: TenantContext, w
           .describe("true also returns the whole report once it is built: every month and the top 10 products and customers. Leave out unless the user wants those details."),
       }),
       outputSchema: Output,
+      ...needsScope("sales:read"),
       annotations: { readOnlyHint: true, openWorldHint: false },
       // The standard MCP Apps link to the widget. Hosts without apps ignore it.
       _meta: { ui: { resourceUri: widgetUri("task-status") } },
@@ -100,6 +105,7 @@ function toOutput(row: ReportRow, userId: string, error: string | null, full: bo
   const stopped = error !== null;
   const built = row.status === "awaiting_approval" || row.status === "published" ? row.report : null;
   return {
+    untrusted_text: UNTRUSTED,
     report_id: row.report_id,
     year: row.year,
     through_year: row.through_year ?? row.year,

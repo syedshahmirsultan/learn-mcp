@@ -1,6 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { CompanySettings, CURRENCIES, describeTarget, SettingsIncompleteError, updateSettings } from "../company/settings";
+import { needsScope } from "../auth/require-scope";
+import { confirmationInput, confirmFirst } from "../confirm";
+import { CompanySettings, CURRENCIES, describeTarget, savedSettings, SettingsIncompleteError, updateSettings, type SettingsChange } from "../company/settings";
 import { requiresRole, type TenantContext } from "../tenant";
 import { guardWrite, toolError } from "./errors";
 
@@ -44,17 +46,31 @@ export function registerUpdateCompanySettings(server: McpServer, ctx: TenantCont
           .describe(
             "Optional. The company's sales target for each calendar month, in its currency. When an order takes a month to this amount, the event sales.threshold_reached is sent, once. A month that is already past it sends nothing. null removes the target.",
           ),
+        ...confirmationInput,
       }),
       outputSchema: z.object({ settings: CompanySettings }),
       // It overwrites the current values (destructive), and sending the same
       // values twice leaves the same result (idempotent).
+      ...needsScope("company:admin"),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    guardWrite(ctx, "update_company_settings", "get_company_settings", async (change) => {
+    guardWrite(ctx, "update_company_settings", "get_company_settings", async (args, call) => {
       const forbidden = requiresRole(ctx, "admin");
       if (forbidden) return toolError(forbidden);
+      const { confirmation_token: _token, ...change } = args;
       if (Object.values(change).every((v) => v === undefined)) {
         return toolError("Nothing to change: send at least one of currency, fiscalYearStartMonth, salesThreshold or monthlyTarget.");
+      }
+      const current = await savedSettings(ctx);
+      if (!current && (change.currency === undefined || change.fiscalYearStartMonth === undefined || change.salesThreshold === undefined)) {
+        return toolError(new SettingsIncompleteError().message); // before asking the user to confirm it
+      }
+      const changes = describeChanges(current, change);
+      // The same settings again change nothing.
+      if (changes.length > 0) {
+        const message = ["Change your company's settings, for everyone in it:", ...changes].join("\n");
+        const stop = await confirmFirst(ctx, call, { tool: "update_company_settings", args, message, word: "change" });
+        if (stop) return stop;
       }
       try {
         const settings = await updateSettings(ctx, change);
@@ -73,4 +89,13 @@ export function registerUpdateCompanySettings(server: McpServer, ctx: TenantCont
       }
     }),
   );
+}
+
+const LABELS = { currency: "Currency", fiscalYearStartMonth: "Financial year starts in month", salesThreshold: "Large order from", monthlyTarget: "Monthly sales target" } as const;
+
+/** One line for each setting that would really change. */
+function describeChanges(current: CompanySettings | null, change: SettingsChange): string[] {
+  return (Object.keys(LABELS) as (keyof typeof LABELS)[])
+    .filter((key) => change[key] !== undefined && change[key] !== (current?.[key] ?? null))
+    .map((key) => `- ${LABELS[key]}: ${current?.[key] ?? "none"} becomes ${change[key] ?? "none"}`);
 }

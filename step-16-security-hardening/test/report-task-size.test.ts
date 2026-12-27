@@ -4,7 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SIZE_ANSWER_EVENT } from "../src/reports/report";
 import { accessTokenFor, signUpTestUser, type TestUser } from "./auth";
 import { withOwnerDb } from "./owner-db";
-import { callTool, rpc } from "./rpc";
+import { callConfirmed, callTool, rpc } from "./rpc";
 import { seedDemoInto } from "./sales";
 
 // A report over more than one year asks its starter to confirm its size
@@ -194,7 +194,7 @@ describe("large reports and cancelling", { timeout: 300_000 }, () => {
     expect((await cancel(starter, taskId)).error).toBeUndefined();
     expect((await get(starter, taskId)).status).toBe("completed");
     // Its run still waits for the approval, and takes it.
-    await callTool("approve_report", { report_id: taskId }, admin.token);
+    await callConfirmed("approve_report", { report_id: taskId }, admin.token);
     await run.waitForStatus("complete");
     expect((await rowOf(taskId)).status).toBe("published");
   });

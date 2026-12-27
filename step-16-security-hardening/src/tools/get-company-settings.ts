@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { needsScope } from "../auth/require-scope";
 import { CompanySettings, describeTarget, getSettings } from "../company/settings";
 import type { TenantContext } from "../tenant";
 import { guard } from "./errors";
@@ -17,8 +18,9 @@ export function registerGetCompanySettings(server: McpServer, ctx: TenantContext
       description:
         "Show the user's company settings: the currency it reports in, the month its financial year starts, the amount from which one order counts as large, and the monthly sales target, if there is one. " +
         "Use these when presenting money or financial-year figures. If they aren't set yet, say so; don't assume a currency.",
-      inputSchema: z.object({}),
+      inputSchema: z.strictObject({}),
       outputSchema: GetCompanySettingsOutput,
+      ...needsScope("sales:read"),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     guard("get_company_settings", async () => {
