@@ -1,11 +1,8 @@
 /**
- * Sales totals grouped by month, product or customer: the SQL shared by
- * answer_business_question (monthly_revenue, top_products, best_customers)
- * and get_sales_summary. One definition, so the two tools can never disagree
- * about what "revenue" or "units" means.
+ * Sales totals grouped by month, product or customer: the SQL behind
+ * get_sales_summary.
  *
- * Each grouping is fixed SQL text. Only the WHERE condition differs between
- * the tools (a year, or a date range), and it too is fixed text with $n
+ * Each grouping is fixed SQL text, and so is the WHERE condition, with $n
  * parameters; no value from the model ever becomes part of the SQL.
  */
 

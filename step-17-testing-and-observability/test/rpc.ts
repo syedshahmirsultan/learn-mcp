@@ -43,6 +43,19 @@ export async function rpc(id: number, method: string, params: object, name?: str
   return JSON.parse(json);
 }
 
+/** What an app that supports the MCP Tasks extension says about itself. */
+export const TASKS = { extensions: { "io.modelcontextprotocol/tasks": {} } };
+
+/**
+ * EVERY tool the server has. An app sees one of the two report tools
+ * (src/tools/one-report-tool.ts), so this puts together the lists for an app
+ * with Tasks and one without. Checks that must cover all tools use this.
+ */
+export async function everyTool(token?: string): Promise<{ tools: any[] }> {
+  const lists = await Promise.all([{}, TASKS].map((c) => rpc(1, "tools/list", {}, undefined, token, c)));
+  return { tools: [...new Map(lists.flatMap((l) => l.result.tools).map((t: { name: string }) => [t.name, t])).values()] };
+}
+
 /** The same, saying yes when the tool asks for a confirmation (the two-call fallback). */
 export async function callConfirmed(name: string, args: object = {}, token?: string) {
   const first = await callTool(name, args, token);

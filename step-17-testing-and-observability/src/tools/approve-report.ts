@@ -3,8 +3,8 @@ import { z } from "zod";
 import { needsScope } from "../auth/require-scope";
 import { confirmationInput, confirmFirst } from "../confirm";
 import { forTenant } from "../db/tenant";
-import { APPROVAL_EVENT, type ApprovalEvent } from "../reports/report";
-import type { ReportWorkflow } from "../reports/runs";
+import type { ApprovalEvent } from "../reports/report";
+import { sendApproval, type ReportWorkflow } from "../reports/runs";
 import { findVisibleReport, isOpen } from "../reports/store";
 import { requiresRole, type TenantContext } from "../tenant";
 import { guardWrite, logFailure, toolError } from "./errors";
@@ -39,7 +39,7 @@ export function registerApproveReport(server: McpServer, ctx: TenantContext, wor
         "Only call this when an admin has clearly said to approve that report; never approve on your own. " +
         "It answers straight away; the report is published within seconds, unless someone lost the right to it. Confirm with get_report_status.",
       inputSchema: z.strictObject({
-        report_id: z.uuid({ error: "report_id must be the ID start_sales_report returned." }).describe("The report to approve, as get_report_status shows it."),
+        report_id: z.uuid({ error: "report_id must be the ID the report was started with." }).describe("The report to approve, as get_report_status shows it."),
         ...confirmationInput,
       }),
       outputSchema: Output,
@@ -66,7 +66,7 @@ export function registerApproveReport(server: McpServer, ctx: TenantContext, wor
         return toolError(`Report ${report_id} is still being built, so it can't be approved yet. Check with get_report_status in about 30 seconds, show the user the summary, then approve it.`);
       }
       if (row.status !== "awaiting_approval") {
-        return toolError(`Report ${report_id} has ended (${row.status}) and can't be approved: ${row.error ?? ""} Start a new report with start_sales_report.`);
+        return toolError(`Report ${report_id} has ended (${row.status}) and can't be approved: ${row.error ?? ""} Offer to start a new one.`);
       }
 
       const years = row.through_year && row.through_year !== row.year ? `${row.year} to ${row.through_year}` : `${row.year}`;
@@ -76,8 +76,7 @@ export function registerApproveReport(server: McpServer, ctx: TenantContext, wor
 
       const approval: ApprovalEvent = { approverUserId: ctx.userId, requestId: ctx.requestId };
       try {
-        const run = await workflow.get(report_id);
-        await run.sendEvent({ type: APPROVAL_EVENT, payload: approval });
+        await sendApproval(workflow, report_id, approval);
       } catch (err) {
         logFailure("approve_report", err);
         return toolError(

@@ -12,7 +12,7 @@ describe("review_sales prompt", () => {
   it("points the model at the read-only sales tools", async () => {
     const res = await rpc(2, "prompts/get", { name: "review_sales", arguments: { year: "2025" } }, "review_sales");
     const text: string = res.result.messages[0].content.text;
-    for (const word of ["answer_business_question", "monthly_revenue", "with year 2025", "inactive_customers"]) {
+    for (const word of ["get_sales_summary by month, from 2025-01-01 to 2025-12-31", "by customer", "answer_business_question", "with year 2025", "inactive_customers"]) {
       expect(text).toContain(word);
     }
   });

@@ -4,18 +4,19 @@
  * Runs in Node, from vitest.config.ts, before the Workers runtime starts. Two
  * ways, both real Postgres (never a mock, which can't catch a wrong query):
  *
- * - Default: a new Neon branch "test-run-<time>" in your project, with a new,
+ * - Default: a new Neon branch "test-run-<time>-<random>" in your project, with a new,
  *   EMPTY database on it, so the migrations are tested from 0001. Needs
  *   NEON_API_KEY and NEON_PROJECT_ID in .env.test. Deleted when the run ends;
  *   if a run crashes, the next run deletes test-run branches over an hour old.
  * - TEST_DATABASE_URL set (in .env.test or the shell): any Postgres you own,
  *   e.g. a local one. Its URL is an admin connection; we create a database
- *   "learn_mcp_test_<time>" there and drop it at the end.
+ *   "learn_mcp_test_<time>_<random>" there and drop it at the end.
  *
  * Either way there are TWO databases, like production: the shared one, and a
  * dedicated one for an enterprise-tier company (the HYPERDRIVE_ENTERPRISE_1
  * binding). Both are migrated from 0001 with the same files.
  */
+import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { migrate } from "../../db/migrate.ts";
 import { setAppRolePassword } from "../../db/app-role.ts";
@@ -24,6 +25,8 @@ const NEON_API = "https://console.neon.tech/api/v2";
 const TEST_DB_NAME = "learn_mcp_test";
 const TEST_ENTERPRISE_DB_NAME = "learn_mcp_test_enterprise";
 const BRANCH_PREFIX = "test-run-";
+/** Two runs can start in the same millisecond (two halves of the suite, or CI jobs), so the time alone is no unique name. */
+const randomPart = () => randomUUID().slice(0, 8);
 
 export interface TestDatabase {
   /** The OWNER role's connection string: tests use it to seed and inspect (TEST_OWNER_DATABASE_URL). */
@@ -73,7 +76,7 @@ export async function dropTestDatabase(cleanup: Cleanup): Promise<void> {
 type Created = Omit<TestDatabase, "appUrl" | "enterpriseAppUrl">;
 
 async function createLocal(adminUrl: string): Promise<Created> {
-  const stamp = Date.now();
+  const stamp = `${Date.now()}_${randomPart()}`;
   const databases = [`learn_mcp_test_${stamp}`, `learn_mcp_test_enterprise_${stamp}`];
   const urls = [];
   for (const database of databases) {
@@ -115,7 +118,7 @@ async function createNeon(): Promise<Created> {
     apiKey,
     "POST",
     `/projects/${projectId}/branches`,
-    { branch: { name: `${BRANCH_PREFIX}${new Date().toISOString().replace(/[:.]/g, "-")}` }, endpoints: [{ type: "read_write" }] },
+    { branch: { name: `${BRANCH_PREFIX}${new Date().toISOString().replace(/[:.]/g, "-")}-${randomPart()}` }, endpoints: [{ type: "read_write" }] },
   );
   const branchId = created.branch.id;
   try {

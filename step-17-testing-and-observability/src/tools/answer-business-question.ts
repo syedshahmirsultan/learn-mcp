@@ -22,7 +22,7 @@ const AnswerOutput = z.object({
 const menu = QUESTION_NAMES.map((name) => `${name} (${QUESTIONS[name].about})`).join("; ");
 
 /**
- * Read-only: answers one of ten named business questions with fixed,
+ * Read-only: answers one of seven named business questions with fixed,
  * parameterized SQL (src/sales/questions.ts). The model never sends SQL.
  */
 export function registerAnswerBusinessQuestion(server: McpServer, ctx: TenantContext): void {
@@ -32,7 +32,7 @@ export function registerAnswerBusinessQuestion(server: McpServer, ctx: TenantCon
       title: "Answer a sales question",
       description:
         `Answer a business question about the user's company's sales from the normalized sales database. Pick the question that fits the user's request: ${menu}. ` +
-        "Use this for a quick answer in words to a question about revenue, products, customers, cities or prices. When the user wants to SEE a trend, ranking or breakdown by month, product or customer (a chart), use get_sales_summary instead; to see individual orders, list_orders. It only answers these ten questions with fixed queries and never runs SQL you write; if the user asks something else, pick the closest question and say what it covers, or explain that it can't be answered yet.",
+        "It answers in words. For sales by month, best-selling products or top customers, use get_sales_summary instead, which also draws a chart; to see individual orders, list_orders. It only answers these seven questions with fixed queries and never runs SQL you write; if the user asks something else, pick the closest question and say what it covers, or explain that it can't be answered yet.",
       inputSchema: z.strictObject({
         question: z.enum(QUESTION_NAMES).describe("Which question to answer."),
         year: z
@@ -48,7 +48,7 @@ export function registerAnswerBusinessQuestion(server: McpServer, ctx: TenantCon
           .min(1, { error: "limit must be at least 1." })
           .max(50, { error: "limit can be at most 50." })
           .default(10)
-          .describe("For ranked questions (top_products, best_customers, inactive_customers, slow_products): how many rows to return. Default 10."),
+          .describe("For ranked questions (inactive_customers, slow_products): how many rows to return. Default 10."),
       }),
       outputSchema: AnswerOutput,
       ...needsScope("sales:read"),

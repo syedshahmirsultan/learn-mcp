@@ -6,6 +6,7 @@ import { forTenant } from "../src/db/tenant";
 import { COMPARISON_NAMES } from "../src/sales/compare";
 import { QUESTION_NAMES } from "../src/sales/questions";
 import { GROUPING_NAMES } from "../src/sales/totals";
+import { SALES_TABLES } from "./company-tables";
 import { withOwnerDb } from "./owner-db";
 import { callTool, rpc } from "./rpc";
 import { B_EMAIL, B_PRODUCT, MARKER, twoCompanies } from "./two-companies";
@@ -21,22 +22,8 @@ import { B_EMAIL, B_PRODUCT, MARKER, twoCompanies } from "./two-companies";
  * - a tool query run outside forTenant: that tool's "sees all its own data" check fails
  */
 
-/** Every table that holds company rows: each one gets the same checks. */
-const TABLES = [
-  "categories",
-  "customers",
-  "products",
-  "orders",
-  "order_items",
-  "staging.flat_sales",
-  "staging.sales_1nf",
-  "staging.orders_2nf",
-  "staging.products_2nf",
-  "staging.order_lines_2nf",
-  // Search by meaning (migration 0011).
-  "policy_documents",
-  "policy_passages",
-];
+/** Every sales and policy table: each one gets the same checks. The other company tables are in operations-matrix.test.ts. */
+const TABLES = SALES_TABLES;
 
 /** How many rows a company really has in each table, counted by the owner role. */
 async function ownerCounts(orgId: string): Promise<Record<string, number>> {

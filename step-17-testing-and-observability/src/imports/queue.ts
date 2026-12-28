@@ -1,3 +1,4 @@
+import { inSpan } from "../observe/spans";
 import { tenantEnvelope, type TenantContext, type TenantEnvelope } from "../tenant/context";
 import type { CsvRow } from "./csv";
 
@@ -37,6 +38,7 @@ export async function sendRows(queue: ImportQueue, ctx: TenantContext, importId:
   for (let i = 0; i < rows.length; i += ROWS_PER_MESSAGE) {
     messages.push({ body: { tenant, importId, rows: rows.slice(i, i + ROWS_PER_MESSAGE) } });
   }
-  await queue.sendBatch(messages);
+  const labels = { "app.request_id": tenant.requestId, "app.org_id": tenant.orgId, "app.import_id": importId, "app.messages": messages.length, "app.rows": rows.length };
+  await inSpan("queue send order-imports", labels, () => queue.sendBatch(messages));
   return messages.length;
 }

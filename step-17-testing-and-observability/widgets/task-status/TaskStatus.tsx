@@ -85,6 +85,9 @@ export function TaskStatus() {
 
   const years = reportId === null && input?.year !== undefined ? { from: input.year, to: input.through_year ?? input.year } : null;
   const complete = status !== null && status.finished && (report !== null || status.summary === null);
+  // Built, but only its summary has arrived: the model asks for a report's status
+  // without the report. Nothing is being built any more, so get it now.
+  const reportMissing = status !== null && status.finished && status.summary !== null && report === null;
   const gaveUp = failures >= MAX_FAILURES || polls >= MAX_POLLS;
   const polling = app !== null && !error && !toolError && !complete && !gaveUp && (reportId !== null || years !== null);
 
@@ -131,7 +134,8 @@ export function TaskStatus() {
   useEffect(() => {
     if (!polling) return;
     let current = true;
-    const wait = reportId && !status ? 0 : status?.status === "awaiting_confirmation" ? WAITING_FOR_USER_MS : POLL_MS;
+    const now = (reportId && !status) || (reportMissing && polls === 0);
+    const wait = now ? 0 : status?.status === "awaiting_confirmation" ? WAITING_FOR_USER_MS : POLL_MS;
     const timer = setTimeout(
       async () => {
         // Nobody is looking: skip the call, not the schedule.
@@ -146,7 +150,7 @@ export function TaskStatus() {
     };
     // check() reads only values that restart this effect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [polling, polls, reportId, years?.from, years?.to]);
+  }, [polling, polls, reportId, reportMissing, years?.from, years?.to]);
 
   async function checkAgain() {
     setChecking(true);
@@ -192,6 +196,8 @@ export function TaskStatus() {
           {status.status === "cancelled" ? "Cancelled. " : "Stopped. "}
           {status.error}
         </p>
+      ) : reportMissing ? (
+        !gaveUp && <p className="w-muted">The report is ready. Loading it…</p>
       ) : (
         <Stages status={status} />
       )}

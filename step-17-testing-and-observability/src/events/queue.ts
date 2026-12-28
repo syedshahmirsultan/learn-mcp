@@ -1,3 +1,4 @@
+import { inSpan } from "../observe/spans";
 import type { TenantEnvelope } from "../tenant/context";
 import { asService, type ServiceEnvelope } from "../tenant/service";
 import { companyEvents } from "../state";
@@ -39,8 +40,8 @@ export type EventQueue = Pick<Queue<EventMessage>, "send">;
  */
 export async function publishAfter<T>(tenant: TenantEnvelope, queue: EventQueue, save: () => Promise<T>): Promise<T> {
   const publisher = asService("event-publisher", tenant);
-  await companyEvents(tenant).expectEvents(publisher).catch((err: unknown) => logFailure("events: set the alarm", err));
+  await companyEvents(tenant).expectEvents(publisher).catch((err: unknown) => logFailure("events: set the alarm", err, tenant));
   const result = await save();
-  await queue.send({ kind: "publish", tenant: publisher }).catch((err: unknown) => logFailure("events: publish message", err));
+  await inSpan("queue send events", { "app.request_id": tenant.requestId, "app.org_id": tenant.orgId, "app.kind": "publish" }, () => queue.send({ kind: "publish", tenant: publisher })).catch((err: unknown) => logFailure("events: publish message", err, tenant));
   return result;
 }

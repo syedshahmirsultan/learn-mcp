@@ -1,8 +1,10 @@
 import type { ServerContext } from "@modelcontextprotocol/server";
 import { userState } from "../state";
 import { SEARCH_LIMIT, WRITE_LIMIT } from "../state/user-state";
+import { currentCall, noteError } from "../observe/current-call";
 import { describeError } from "../redact";
 import type { TenantContext } from "../tenant";
+import type { TenantEnvelope } from "../tenant/context";
 
 /**
  * Tool errors the model can act on.
@@ -96,7 +98,13 @@ export function guard<A, R>(tool: string, handler: (args: A) => Promise<R>) {
   };
 }
 
-/** Logs a failure without any row data or secret (src/redact.ts). */
-export function logFailure(tool: string, err: unknown): void {
-  console.error(`${tool} failed`, describeError(err));
+/**
+ * Logs a failure without any row data or secret (src/redact.ts), and leaves its
+ * type for the tool call's own log line. The request ID joins the two. Work
+ * outside a tool call, such as a queue message, passes its `ids` instead.
+ */
+export function logFailure(tool: string, err: unknown, ids: Partial<TenantEnvelope> = {}): void {
+  noteError(err);
+  const { orgId, userId, requestId = currentCall.getStore()?.requestId } = ids;
+  console.error(`${tool} failed`, { ...describeError(err), ...(orgId && { orgId }), ...(userId && { userId }), ...(requestId && { requestId }) });
 }

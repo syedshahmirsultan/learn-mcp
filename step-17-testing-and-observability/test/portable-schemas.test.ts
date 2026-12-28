@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PlaybookItem } from "../src/company/playbook";
-import { rpc } from "./rpc";
+import { everyTool } from "./rpc";
 import { patternsIn, problemWith } from "./portable-patterns";
 
 describe("tool schemas work outside JavaScript", () => {
@@ -10,7 +10,7 @@ describe("tool schemas work outside JavaScript", () => {
   });
 
   it("no tool sends a pattern another regex engine can't read", async () => {
-    const { tools } = (await rpc(1, "tools/list", {})).result;
+    const { tools } = (await everyTool());
     const found = tools.flatMap((t: { name: string; inputSchema: unknown; outputSchema?: unknown }) =>
       patternsIn([t.inputSchema, t.outputSchema]).map((pattern) => ({ tool: t.name, pattern, problem: problemWith(pattern) })),
     );

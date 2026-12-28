@@ -5,7 +5,7 @@ import { userState } from "../src/state";
 import { CALL_LIMIT, SEARCH_LIMIT, WRITE_LIMIT, WRITE_WINDOW_MS, type CallKind } from "../src/state/user-state";
 import { signUpTestUser, type TestUser } from "./auth";
 import { seedDemoInto } from "./sales";
-import { callConfirmed, callTool, request, rpc } from "./rpc";
+import { callConfirmed, callTool, everyTool, request } from "./rpc";
 
 // The write limit: at most 20 write-tool calls per user, per company, in any
 // 60 seconds, counted exactly even when calls arrive together.
@@ -83,7 +83,7 @@ describe("over MCP", () => {
   };
 
   it("stops EVERY write tool, with a message that says when to try again", async () => {
-    const { tools } = (await rpc(1, "tools/list", {}, undefined, user.token)).result;
+    const { tools } = (await everyTool(user.token));
     const writers = tools.filter((t: any) => !t.annotations.readOnlyHint).map((t: any) => t.name);
     // A new write tool fails here until it is added to WRITES.
     expect(writers.sort()).toEqual(Object.keys(WRITES).sort());

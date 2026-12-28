@@ -1,5 +1,7 @@
 import { userState } from "./state";
 import { CALL_LIMIT } from "./state/user-state";
+import { errorType } from "./observe/current-call";
+import { logToolCall, safeToolName } from "./observe/tool-calls";
 import { describeError } from "./redact";
 import type { TenantContext } from "./tenant";
 
@@ -29,6 +31,11 @@ export async function callLimitProblem(request: Request, ctx: TenantContext): Pr
   const calls = (Array.isArray(body) ? body : [body]).filter((m) => m?.id !== undefined && typeof m?.method === "string");
   if (calls.length === 0) return null;
 
+  const startedAt = Date.now();
+  /** These calls end here, so this is where they are logged. */
+  const logCalls = (result: "rate_limited" | "error", errorType: string) => {
+    for (const { method, params } of calls) if (method === "tools/call") logToolCall(ctx, safeToolName(params?.name), startedAt, result, errorType);
+  };
   const id = calls.length === 1 ? calls[0].id : null;
   let wait: number;
   try {
@@ -36,10 +43,12 @@ export async function callLimitProblem(request: Request, ctx: TenantContext): Pr
     if (limit.allowed) return null;
     wait = limit.retryAfterSeconds;
   } catch (err) {
+    logCalls("error", errorType(err));
     console.error("call limit unavailable", { orgId: ctx.orgId, requestId: ctx.requestId, error: describeError(err) });
     return Response.json({ jsonrpc: "2.0", id, error: { code: -32603, message: "The service is unavailable right now. Try again shortly." } }, { status: 503 });
   }
 
+  logCalls("rate_limited", "rate_limit");
   const text = `Rate limit reached: at most ${CALL_LIMIT} calls are allowed per user per minute. Nothing was done. Try again in ${wait} second${wait === 1 ? "" : "s"}, not sooner.`;
   // A model reads a tool's result, but usually not an HTTP error: so tell it there.
   if (calls.length === 1 && calls[0].method === "tools/call") {

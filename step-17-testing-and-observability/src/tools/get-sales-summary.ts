@@ -29,8 +29,8 @@ const SummaryOutput = z.object({
 
 /**
  * Read-only: sales totals grouped by month, product or customer, for a date
- * range. Shares its grouping SQL with answer_business_question
- * (src/sales/totals.ts), so both tools always agree.
+ * range (src/sales/totals.ts). The only tool for these three rankings:
+ * answer_business_question has the other questions.
  *
  * In a host that supports MCP Apps the result also renders as the SalesChart
  * widget (widgets/sales-chart): a bar chart of the rows' revenue. At most 50

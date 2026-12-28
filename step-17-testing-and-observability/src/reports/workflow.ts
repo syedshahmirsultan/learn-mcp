@@ -2,6 +2,7 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep, type Workflo
 import type { Client } from "pg";
 import { roleInCompany } from "../auth/create-auth";
 import { forService, forTenant, lookupPlacement } from "../db/tenant";
+import { inSpan } from "../observe/spans";
 import type { TenantEnvelope } from "../tenant/context";
 import { asService } from "../tenant/service";
 import { recordAudit } from "../audit";
@@ -118,6 +119,11 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
       throw new Error("The report's params are not the expected shape.");
     }
     const { tenant, reportId, year, throughYear = year, pageSize } = parsed.data;
+    /** One step on the database. A retried step gets a new span, with the number of the try. */
+    const databaseStep = <T extends Rpc.Serializable<T>>(name: string, work: () => Promise<T>): Promise<T> =>
+      step.do(name, DATABASE_STEP, ({ attempt }) =>
+        inSpan(`workflow step ${name}`, { "app.request_id": tenant.requestId, "app.org_id": tenant.orgId, "app.report_id": reportId, "app.attempt": attempt }, work),
+      ) as Promise<T>;
     const inCompany = <T>(fn: (db: Client) => Promise<T>) => inTenant(tenant, fn);
     const roleOf = (userId: string) => roleInCompany(this.env.AUTH_DB, userId, tenant.orgId);
 
@@ -128,7 +134,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
      * doesn't touch a report that has already ended.
      */
     const asStarter = async <T extends Rpc.Serializable<T>>(name: string, work: (db: Client) => Promise<T>): Promise<T> => {
-      const done = await step.do(name, DATABASE_STEP, () =>
+      const done = await databaseStep(name, () =>
         inCompany(async (db): Promise<{ left: true } | { left: false; value: T }> => {
           if ((await roleOf(tenant.userId)) !== null) return { left: false, value: await work(db) };
           await refuseReport(db, tenant.orgId, reportId, STARTER_LEFT);
@@ -156,7 +162,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
       //    IDEMPOTENT: the role check only reads; ensureReport adds the row
       //    once (ON CONFLICT DO NOTHING); markRunning moves queued -> running
       //    only, and refuseReport doesn't touch a report already stopped.
-      const refusal = await step.do("start", DATABASE_STEP, () =>
+      const refusal = await databaseStep("start", () =>
         inCompany(async (db) => {
           const row = await ensureReport(db, tenant.orgId, reportId, tenant.userId, year, throughYear);
           // Not this user's report (or not these years): stop, and leave the row
@@ -217,7 +223,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
         //   member? The answer may come a day later. IDEMPOTENT: the role check
         //   only reads, and both writes only change a report still waiting.
         current = "check-answer";
-        const cancelled = await step.do("check-answer", DATABASE_STEP, () =>
+        const cancelled = await databaseStep("check-answer", () =>
           inCompany(async (db) => {
             const given = SizeAnswer.safeParse(answer?.payload);
             const reason =
@@ -287,7 +293,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
         // IDEMPOTENT: expireReport only changes a report still awaiting approval.
         current = "expire";
         const reason = `Nobody approved this report within ${APPROVAL_TIMEOUT}, so it was not published. Start a new report for up-to-date numbers.`;
-        await step.do("expire", DATABASE_STEP, () => asCloser("sales-report: expire", (db) => expireReport(db, tenant.orgId, reportId, reason)));
+        await databaseStep("expire", () => asCloser("sales-report: expire", (db) => expireReport(db, tenant.orgId, reportId, reason)));
         return { reportId, status: "expired", reason };
       }
 
@@ -300,7 +306,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
       //    refuseReport only change a report still awaiting approval, so a
       //    second run finds it published (or refused) and changes nothing.
       current = "publish";
-      const outcome = await step.do("publish", DATABASE_STEP, () =>
+      const outcome = await databaseStep("publish", () =>
         inCompany(async (db) => {
           const event = ApprovalEvent.safeParse(approval.payload);
           const approverRole = event.success ? await roleOf(event.data.approverUserId) : null;
@@ -340,7 +346,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
       // IDEMPOTENT: failReport only changes a report that hasn't ended yet.
       console.error("sales report failed", { ...tenant, reportId, step: current, error: describeError(err) });
       const reason = `The report stopped at step "${current}" after several tries. Start a new report to try again.`;
-      await step.do("record-failure", DATABASE_STEP, () => asCloser("sales-report: record failure", (db) => failReport(db, tenant.orgId, reportId, reason)));
+      await databaseStep("record-failure", () => asCloser("sales-report: record failure", (db) => failReport(db, tenant.orgId, reportId, reason)));
       throw err;
     }
   }

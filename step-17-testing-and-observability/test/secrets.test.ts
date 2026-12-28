@@ -4,7 +4,7 @@ import { createAuth } from "../src/auth/create-auth";
 import { describeError, errorText, withoutSecrets } from "../src/redact";
 import { logFailure } from "../src/tools/errors";
 import { accessTokenFor, signUpTestUser, type TestUser } from "./auth";
-import { callTool, rpc } from "./rpc";
+import { callTool, everyTool, rpc } from "./rpc";
 
 // No secret in code, logs, errors or tool results (SECURITY.md, R9).
 
@@ -74,7 +74,7 @@ describe("a running server", { timeout: 300_000 }, () => {
     const logged = capture();
     const seen: string[] = [];
 
-    const { tools } = (await rpc(1, "tools/list", {}, undefined, ana.token)).result;
+    const { tools } = (await everyTool(ana.token));
     // With no arguments: every tool answers something, a result, a question or an error.
     for (const t of tools) seen.push(JSON.stringify(await callTool(t.name, {}, ana.token)));
     seen.push(JSON.stringify(await rpc(1, "resources/read", { uri: "sales://schema" }, "sales://schema", ana.token)));

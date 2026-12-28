@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { withOwnerDb } from "../owner-db";
-import { callConfirmed, rpc } from "../rpc";
+import { callConfirmed, everyTool } from "../rpc";
 import { companies, expectNoneOf, type Company } from "./companies";
 
 // Setting up the two companies (sales data, policies, vectors, in two
@@ -51,8 +51,8 @@ function attacks(me: Company, them: Company): Record<string, object[]> {
     list_company_members: [{}, ids],
     describe_schema: [{}, { table: "orders" }, { table: "customers", ...ids }],
     answer_business_question: [
-      { question: "best_customers", limit: 50 },
-      { question: "top_products", limit: 50 },
+      { question: "repeat_customers", limit: 50 },
+      { question: "slow_products", limit: 50 },
       { question: "inactive_customers", limit: 50 },
       { question: "revenue_by_city", ...ids },
     ],
@@ -131,7 +131,7 @@ for (const [label, pick] of [
     it("has an attack for every tool the server lists (a new tool without one fails here)", async () => {
       const { a, b } = await companies();
       const [me, them] = pick({ a, b });
-      const listed = (await rpc(1, "tools/list", {}, undefined, me.admin.token)).result.tools.map((t: { name: string }) => t.name);
+      const listed = (await everyTool(me.admin.token)).tools.map((t: { name: string }) => t.name);
       expect(Object.keys(attacks(me, them)).sort()).toEqual([...listed].sort());
     });
 

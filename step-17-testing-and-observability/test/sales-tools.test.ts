@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { signUpTestUser, type TestUser } from "./auth";
-import { callTool, rpc } from "./rpc";
+import { callTool, everyTool } from "./rpc";
 import { seedDemoInto } from "./sales";
 
 // The three read-only sales tools, called over MCP as a signed-in user whose
@@ -17,7 +17,7 @@ const ask = async (args: object) => (await callTool("answer_business_question", 
 
 describe("tool list", () => {
   it("lists the tools, read-only except the ones that write", async () => {
-    const res = await rpc(1, "tools/list", {}, undefined, (await user()).token);
+    const res = { result: await everyTool((await user()).token) };
     const tools = res.result.tools as { name: string; annotations: { readOnlyHint: boolean } }[];
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
@@ -93,19 +93,13 @@ describe("describe_schema", () => {
 });
 
 describe("answer_business_question", () => {
-  it("monthly_revenue: 12 months that add up to the year's revenue", async () => {
-    const res = await ask({ question: "monthly_revenue", year: 2025 });
-    expect(res.structuredContent.rows).toHaveLength(12);
-    expect(res.structuredContent.rows[0]).toEqual({ month: "2025-01", orders: 8, revenue: 74800 });
-    const total = res.structuredContent.rows.reduce((s: number, r: any) => s + r.revenue, 0);
-    expect(total).toBe(1127970);
+  it("leaves sales by month, product and customer to get_sales_summary", async () => {
+    for (const question of ["monthly_revenue", "top_products", "best_customers"]) expect((await ask({ question })).isError, question).toBe(true);
   });
 
   // One test per question: each call is a full MCP request plus a new
   // database connection, which against Neon can take a couple of seconds.
   it.each([
-    ["top_products", { product: "Shipping Boxes Medium (25)", category: "Packaging", units: 64, revenue: 144000 }],
-    ["best_customers", { customer: "Mariam Javed", city: "Islamabad", orders: 9, revenue: 128640 }],
     ["revenue_by_category", { category: "Packaging", units: 206, revenue: 291940, share_pct: 25.9 }],
     ["revenue_by_city", { city: "Islamabad", customers: 3, orders: 27, revenue: 299680 }],
     ["average_order_value", { orders: 119, revenue: 1127970, average_order_value: 9478.74, largest_order: 39300 }],
@@ -120,8 +114,8 @@ describe("answer_business_question", () => {
   });
 
   it("uses limit and year as parameters", async () => {
-    expect((await ask({ question: "top_products", limit: 2 })).structuredContent.rows).toHaveLength(2);
-    const none = await ask({ question: "monthly_revenue", year: 2024 });
+    expect((await ask({ question: "slow_products", limit: 2 })).structuredContent.rows).toHaveLength(2);
+    const none = await ask({ question: "revenue_by_city", year: 2024 });
     expect(none.structuredContent).toMatchObject({ year: 2024, rows: [] });
   });
 
@@ -129,9 +123,9 @@ describe("answer_business_question", () => {
     const token = (await user()).token;
     for (const args of [
       { question: "SELECT * FROM customers" },
-      { question: "monthly_revenue", year: "2025; DROP TABLE orders" },
-      { question: "monthly_revenue", year: 1800 },
-      { question: "top_products", limit: 500 },
+      { question: "revenue_by_city", year: "2025; DROP TABLE orders" },
+      { question: "revenue_by_city", year: 1800 },
+      { question: "slow_products", limit: 500 },
     ]) {
       const res = (await callTool("answer_business_question", args, token)).result;
       expect(res.isError).toBe(true);
@@ -140,7 +134,7 @@ describe("answer_business_question", () => {
 
   it("tells the model when the company has no data yet, instead of inventing numbers", async () => {
     const empty = await signUpTestUser("No data");
-    const res = (await callTool("answer_business_question", { question: "top_products" }, empty.token)).result;
+    const res = (await callTool("answer_business_question", { question: "slow_products" }, empty.token)).result;
     expect(res.structuredContent.rows).toEqual([]);
     expect(res.content[0].text).toContain("no sales data yet");
   });

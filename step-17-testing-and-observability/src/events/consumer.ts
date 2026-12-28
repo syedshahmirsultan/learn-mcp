@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { roleInCompany } from "../auth/create-auth";
 import { forService } from "../db/tenant";
+import { inSpan, shortName } from "../observe/spans";
 import { companyEvents } from "../state";
 import { asService, EventPublisherInput, TenantEnvelopeInput, type ServiceEnvelope } from "../tenant/service";
 import { logFailure } from "../tools/errors";
@@ -53,7 +54,8 @@ async function publish(publisher: ServiceEnvelope<"event-publisher">, queue: Sen
     const waiting = await company.plan(events);
     for (let i = 0; i < waiting.length; i += MESSAGES_PER_SEND) {
       const part = waiting.slice(i, i + MESSAGES_PER_SEND);
-      await queue.sendBatch(part.map((delivery) => ({ body: { kind: "deliver" as const, ...delivery } })));
+      const labels = { "app.request_id": publisher.requestId, "app.org_id": publisher.orgId, "app.kind": "deliver", "app.messages": part.length };
+      await inSpan("queue send events", labels, () => queue.sendBatch(part.map((delivery) => ({ body: { kind: "deliver" as const, ...delivery } }))));
       await company.markQueued(part);
     }
     if (events.length < EVENTS_PER_READ && waiting.length < 1000) return;
@@ -114,12 +116,18 @@ async function eachMessage(batch: MessageBatch, handle: (message: EventMessage, 
         return message.ack();
       }
       try {
-        const wait = await handle(parsed.data, message.attempts);
+        const { tenant, kind } = parsed.data;
+        const labels = { "app.request_id": tenant.requestId, "app.org_id": tenant.orgId, "app.kind": kind, "app.attempt": message.attempts };
+        const wait = await inSpan(`queue process ${shortName(batch.queue)}`, labels, async (span) => {
+          const seconds = await handle(parsed.data, message.attempts);
+          span.setAttributes({ "app.retry_in_s": seconds ?? undefined });
+          return seconds;
+        });
         if (wait === null) message.ack();
         else message.retry({ delaySeconds: wait });
       } catch (err) {
         // Neon, D1 or the queue can't be reached, or anything we didn't expect.
-        logFailure(`queue ${batch.queue}`, err);
+        logFailure(`queue ${batch.queue}`, err, parsed.data.tenant);
         message.retry({ delaySeconds: RETRY_DELAYS[message.attempts - 1] ?? 30 });
       }
     }),

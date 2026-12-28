@@ -67,7 +67,7 @@ describe.each<Era>(["modern", "legacy"])("stateless /mcp handler (%s clients)", 
   it("keeps 20 concurrent calls apart: each response answers its own request", async () => {
     const months = Array.from({ length: 20 }, (_, i) => (i % 2 ? 2025 : 2024));
     const responses = await Promise.all(
-      months.map((year, i) => callTool(era, i + 1, "answer_business_question", { question: "monthly_revenue", year })),
+      months.map((year, i) => callTool(era, i + 1, "answer_business_question", { question: "revenue_by_city", year })),
     );
     responses.forEach((res, i) => {
       expect(res.id).toBe(i + 1);
@@ -78,8 +78,8 @@ describe.each<Era>(["modern", "legacy"])("stateless /mcp handler (%s clients)", 
   it("answers bad input with a recoverable error instead of throwing", async () => {
     const cases: [string, object, string][] = [
       ["answer_business_question", { question: "SELECT 1" }, "question"],
-      ["answer_business_question", { question: "top_products", limit: 0 }, "limit must be at least 1"],
-      ["answer_business_question", { question: "monthly_revenue", year: 1999 }, "year must be 2000 or later"],
+      ["answer_business_question", { question: "slow_products", limit: 0 }, "limit must be at least 1"],
+      ["answer_business_question", { question: "revenue_by_city", year: 1999 }, "year must be 2000 or later"],
       ["compare_designs", { question: "everything" }, "question"],
       ["describe_schema", { table: "pg_shadow" }, "table"],
     ];

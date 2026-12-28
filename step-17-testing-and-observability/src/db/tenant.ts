@@ -1,6 +1,7 @@
 import type { Client } from "pg";
 import { env } from "cloudflare:workers";
 import type { Placement, TenantContext } from "../tenant/context";
+import { inSpan } from "../observe/spans";
 import { SERVICE_ROLES, type ServiceEnvelope } from "../tenant/service";
 import { withDb } from "./client";
 import { connectionStringFor, dedicatedHyperdrive, isDedicatedBinding } from "./router";
@@ -66,7 +67,8 @@ async function inTransaction<T>(
   // Fail closed in code as well as in the database: never run with no company.
   if (!ctx.orgId) throw new Error("forTenant needs the caller's company");
   // The tenant router picks the company's database: shared or dedicated.
-  return withDb(connectionStringFor(ctx), async (db) => {
+  const labels = { "db.system.name": "postgresql", "app.org_id": ctx.orgId, "app.tier": ctx.placement.tier, "app.read_only": options.readOnly === true, "app.service_role": options.role };
+  return inSpan("db transaction", labels, () => withDb(connectionStringFor(ctx), async (db) => {
     // READ ONLY: Postgres itself refuses INSERT, UPDATE or DELETE, so a
     // read-only tool can't change data even if one of its queries is wrong.
     await db.query(options.readOnly ? "BEGIN READ ONLY" : "BEGIN");
@@ -81,7 +83,7 @@ async function inTransaction<T>(
       await db.query("ROLLBACK").catch(() => {});
       throw err;
     }
-  });
+  }));
 }
 
 /**
@@ -95,7 +97,7 @@ async function inTransaction<T>(
  */
 export async function lookupPlacement(orgId: string): Promise<Placement> {
   if (!orgId) throw new Error("lookupPlacement needs a company");
-  const row = await withDb(env.HYPERDRIVE.connectionString, async (db) => {
+  const row = await inSpan("db find company database", { "db.system.name": "postgresql", "app.org_id": orgId }, () => withDb(env.HYPERDRIVE.connectionString, async (db) => {
     await db.query("BEGIN READ ONLY");
     try {
       await db.query("SELECT set_config('app.tenant_id', $1, true)", [orgId]);
@@ -109,7 +111,7 @@ export async function lookupPlacement(orgId: string): Promise<Placement> {
       await db.query("ROLLBACK").catch(() => {});
       throw err;
     }
-  });
+  }));
   if (!row || row.tier === "shared") return { tier: "shared" };
   // Fail closed: a dedicated company whose binding the Worker doesn't have is
   // refused, never quietly served from the shared tables.

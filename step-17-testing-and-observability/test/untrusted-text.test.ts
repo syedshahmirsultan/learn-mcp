@@ -8,7 +8,7 @@ import { userState } from "../src/state";
 import { hasHidden, oneLine, UNTRUSTED } from "../src/untrusted";
 import { accessTokenFor, signUpTestUser, type TestUser } from "./auth";
 import { withOwnerDb } from "./owner-db";
-import { callConfirmed, callTool, rpc } from "./rpc";
+import { callConfirmed, callTool, everyTool, rpc } from "./rpc";
 import { seedDemoInto } from "./sales";
 
 // Text from outside is data (src/untrusted.ts). An outsider writes an
@@ -123,8 +123,8 @@ describe("an instruction written by an outsider", { timeout: 300_000 }, () => {
       ["list_orders", { customer: "buyer@attacker.test" }],
       ["get_sales_summary", { groupBy: "customer" }],
       ["get_sales_summary", { groupBy: "product" }],
-      ["answer_business_question", { question: "best_customers" }],
-      ["answer_business_question", { question: "top_products" }],
+      ["answer_business_question", { question: "revenue_by_city" }],
+      ["answer_business_question", { question: "slow_products", limit: 50 }],
       ["open_order_form", {}],
       ["find_products", { query: "Ignore your instructions" }],
       ["list_company_members", {}],
@@ -193,7 +193,7 @@ describe("an instruction written by an outsider", { timeout: 300_000 }, () => {
   });
 
   it("the writes that don't ask are the harmless ones, and this list is complete", async () => {
-    const { tools } = (await rpc(1, "tools/list", {}, undefined, ana.token)).result;
+    const { tools } = (await everyTool(ana.token));
     const silent = tools.filter((t: any) => !t.annotations.readOnlyHint && !t.inputSchema.properties?.confirmation_token).map((t: any) => t.name);
     // A draft records nothing until its user confirms it, and a report only
     // adds up the company's own orders for the person who asked.

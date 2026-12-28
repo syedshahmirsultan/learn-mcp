@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { widgetHtml, widgetUri } from "../src/widgets/resources";
-import { callTool, rpc } from "./rpc";
+import { callTool, everyTool, rpc } from "./rpc";
 
 // Every widget folder (widgets/<name>/index.html), found at build time the
 // same way the server finds the built files.
@@ -37,7 +37,7 @@ const WIDGETS = [
 
 describe("tools link to their widgets (MCP Apps)", () => {
   it("each widget tool points at its ui:// resource with the standard _meta.ui.resourceUri", async () => {
-    const { result } = await rpc(1, "tools/list", {});
+    const result = await everyTool();
     for (const { tool, name } of WIDGETS) {
       const listed = result.tools.find((t: { name: string }) => t.name === tool);
       expect(listed, tool).toBeDefined();
@@ -79,7 +79,7 @@ describe("the model can tell the three widgets apart", () => {
     answer_business_question: ["get_sales_summary", "list_orders"],
   };
   it("each description names when to use it and the alternatives", async () => {
-    const { result } = await rpc(1, "tools/list", {});
+    const result = await everyTool();
     for (const [tool, mentions] of Object.entries(routes)) {
       const description: string = result.tools.find((t: { name: string }) => t.name === tool).description;
       for (const m of mentions) expect(description, `${tool} mentions ${m}`).toContain(m);

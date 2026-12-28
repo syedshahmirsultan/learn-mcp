@@ -22,9 +22,15 @@ export default defineConfig({
 		workersDev: true,
 		previewUrls: false,
 		observability: {
-			enabled: true,
+			// Workers Logs: every console line and one line per request. Traces: the
+			// timed steps of a request (src/observe/spans.ts adds our own). 1 keeps
+			// all of them; with much more traffic, lower the traces first. Where to
+			// look for what: OBSERVABILITY.md.
+			logs: { enabled: true, invocationLogs: true, headSamplingRate: 1 },
+			traces: { enabled: true, headSamplingRate: 1 },
 			// Cloudflare logs each request's URL. During a sign-in that URL can hold
-			// a one-time code or an invitation's ID, so the part after "?" is left out.
+			// a one-time code or an invitation's ID, so the part after "?" is left out
+			// of logs and traces.
 			redactQueryString: true,
 		},
 		// The Durable Object classes this Worker owns. "sqlite" gives every object
@@ -186,7 +192,7 @@ export default defineConfig({
 			// step-17-dev using CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
 			// from the git-ignored .env file.
 			HYPERDRIVE: bindings.hyperdrive({
-				id: "00000000000000000000000000000000",
+				id: "6abde81d4ce44b33bea2d6368c5e7894",
 			}),
 			// No HYPERDRIVE_ENTERPRISE_1 here yet, as in steps 11 to 16: the free plan
 			// allows 10 Hyperdrive configs per account, and the first account's are

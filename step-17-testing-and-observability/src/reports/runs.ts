@@ -1,5 +1,6 @@
+import { inSpan } from "../observe/spans";
 import { tenantEnvelope, type TenantContext } from "../tenant/context";
-import { SIZE_ANSWER_EVENT, type ReportParams, type SizeAnswer } from "./report";
+import { APPROVAL_EVENT, type ApprovalEvent, SIZE_ANSWER_EVENT, type ReportParams, type SizeAnswer } from "./report";
 
 /**
  * Starting and looking up generate_sales_report runs (Workflow instances).
@@ -9,6 +10,14 @@ import { SIZE_ANSWER_EVENT, type ReportParams, type SizeAnswer } from "./report"
 
 /** What the tools need from the SALES_REPORT binding. */
 export type ReportWorkflow = Pick<Workflow<ReportParams>, "create" | "get">;
+
+const about = (reportId: string) => ({ "app.report_id": reportId });
+
+const readStatus = (workflow: ReportWorkflow, reportId: string): Promise<InstanceStatus["status"]> =>
+  inSpan("workflow status", about(reportId), async () => (await (await workflow.get(reportId)).status()).status);
+
+const sendEvent = (workflow: ReportWorkflow, reportId: string, event: { type: string; payload: unknown }): Promise<void> =>
+  inSpan("workflow send event", { ...about(reportId), "app.event": event.type }, async () => (await workflow.get(reportId)).sendEvent(event));
 
 /**
  * Starts the run for a report. The instance ID IS the report ID, so a report
@@ -21,7 +30,8 @@ export type ReportWorkflow = Pick<Workflow<ReportParams>, "create" | "get">;
  */
 export async function startRun(workflow: ReportWorkflow, ctx: TenantContext, reportId: string, year: number, throughYear = year): Promise<void> {
   try {
-    await workflow.create({ id: reportId, params: { tenant: tenantEnvelope(ctx), reportId, year, throughYear } });
+    const labels = { ...about(reportId), "app.request_id": ctx.requestId, "app.org_id": ctx.orgId };
+    await inSpan("workflow create", labels, () => workflow.create({ id: reportId, params: { tenant: tenantEnvelope(ctx), reportId, year, throughYear } }));
   } catch (err) {
     if (err instanceof Error && err.message.includes("instance.already_exists")) return;
     throw err;
@@ -35,7 +45,7 @@ export async function startRun(workflow: ReportWorkflow, ctx: TenantContext, rep
  */
 export async function runStatus(workflow: ReportWorkflow, reportId: string): Promise<InstanceStatus["status"]> {
   try {
-    return (await (await workflow.get(reportId)).status()).status;
+    return await readStatus(workflow, reportId);
   } catch {
     return "unknown";
   }
@@ -48,7 +58,7 @@ export async function runStatus(workflow: ReportWorkflow, reportId: string): Pro
  */
 export async function runIsDead(workflow: ReportWorkflow, reportId: string): Promise<boolean> {
   try {
-    const { status } = await (await workflow.get(reportId)).status();
+    const status = await readStatus(workflow, reportId);
     return status === "errored" || status === "terminated" || status === "complete";
   } catch (err) {
     return err instanceof Error && err.message.includes("instance.not_found");
@@ -58,7 +68,7 @@ export async function runIsDead(workflow: ReportWorkflow, reportId: string): Pro
 /** Terminates a report's run. A run that has already ended, or never existed, is as good as stopped. */
 export async function stopRun(workflow: ReportWorkflow, reportId: string): Promise<void> {
   try {
-    await (await workflow.get(reportId)).terminate();
+    await inSpan("workflow terminate", about(reportId), async () => (await workflow.get(reportId)).terminate());
   } catch (err) {
     if (!(await runIsDead(workflow, reportId))) throw err;
   }
@@ -66,5 +76,10 @@ export async function stopRun(workflow: ReportWorkflow, reportId: string): Promi
 
 /** Wakes a run that waits for its starter's answer. The answer is kept for it if it isn't waiting yet. */
 export async function sendSizeAnswer(workflow: ReportWorkflow, reportId: string, answer: SizeAnswer): Promise<void> {
-  await (await workflow.get(reportId)).sendEvent({ type: SIZE_ANSWER_EVENT, payload: answer });
+  await sendEvent(workflow, reportId, { type: SIZE_ANSWER_EVENT, payload: answer });
+}
+
+/** Wakes a run that waits for an admin's approval. */
+export async function sendApproval(workflow: ReportWorkflow, reportId: string, approval: ApprovalEvent): Promise<void> {
+  await sendEvent(workflow, reportId, { type: APPROVAL_EVENT, payload: approval });
 }

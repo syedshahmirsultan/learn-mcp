@@ -76,10 +76,10 @@ describe("the tenant router", () => {
 
   it("keeps the shared company out of the dedicated database, and the other way round", async () => {
     const { ana, ed } = await companies();
-    const anaView = JSON.stringify((await callTool("answer_business_question", { question: "best_customers" }, ana.token)).result);
+    const anaView = JSON.stringify((await callTool("get_sales_summary", { groupBy: "customer" }, ana.token)).result);
     expect(anaView).not.toContain(ENTERPRISE_MARKER);
     const edView = JSON.stringify(
-      (await callTool("answer_business_question", { question: "best_customers", limit: 50 }, ed.token)).result,
+      (await callTool("get_sales_summary", { groupBy: "customer", limit: 50 }, ed.token)).result,
     );
     expect(edView).not.toContain(ana.orgId);
   });

@@ -85,6 +85,8 @@ export default defineConfig({
     }),
   ],
   test: {
+    // The widget tests (.tsx) need a browser, not this runtime: vitest.widgets.config.ts runs them.
+    include: ["test/**/*.test.ts"],
     setupFiles: ["./test/apply-migrations.ts"],
     // Deletes the test database after the last test file.
     globalSetup: ["./test/db/global-setup.ts"],

@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { accessTokenFor, signUpTestUser, type TestUser } from "./auth";
-import { callTool, request, rpc } from "./rpc";
+import { callTool, everyTool, request } from "./rpc";
 import { B_EMAIL, MARKER, twoCompanies } from "./two-companies";
 
 // Negative tests for the tenant context: membership decides which company's
@@ -79,7 +79,7 @@ describe("a demoted admin", () => {
 
 describe("a tool argument that names another company", () => {
   it("no tool's input schema has a company, user or tenant field", async () => {
-    const list = await rpc(1, "tools/list", {});
+    const list = { result: await everyTool() };
     const banned = /^(org|organization|company|tenant|user|member)(_?id)?$/i;
     for (const tool of list.result.tools as { name: string; inputSchema: { properties?: object } }[]) {
       const fields = Object.keys(tool.inputSchema.properties ?? {});
@@ -95,8 +95,8 @@ describe("a tool argument that names another company", () => {
       ["list_orders", { limit: 50 }],
       ["list_orders", { customer: B_EMAIL }],
       ["get_sales_summary", { groupBy: "customer", limit: 50 }],
-      ["answer_business_question", { question: "best_customers" }],
-      ["answer_business_question", { question: "top_products" }],
+      ["answer_business_question", { question: "inactive_customers" }],
+      ["answer_business_question", { question: "slow_products" }],
       ["describe_schema", { table: "orders" }],
       ["compare_designs", { question: "customer_count" }],
       ["list_company_members", {}],

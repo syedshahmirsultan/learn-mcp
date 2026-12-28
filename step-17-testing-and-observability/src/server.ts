@@ -14,6 +14,7 @@ import { registerBulkImportOrders } from "./tools/bulk-import-orders";
 import { registerGetImportStatus } from "./tools/get-import-status";
 import { registerStartSalesReport } from "./tools/start-sales-report";
 import { registerGenerateSalesReport } from "./tools/generate-sales-report";
+import { showOneReportTool } from "./tools/one-report-tool";
 import { registerGetReportStatus } from "./tools/get-report-status";
 import { registerApproveReport } from "./tools/approve-report";
 import { registerAddToDraft } from "./tools/add-to-draft";
@@ -36,6 +37,7 @@ import { createSkills } from "./skills";
 import { attachTasks } from "./tasks";
 import { attachEvents } from "./events";
 import { embedderFromEnv } from "./embeddings/embed";
+import { logToolCalls } from "./observe/tool-calls";
 import { auditTools } from "./audit";
 import { announceScopes } from "./auth/require-scope";
 import type { TenantContext } from "./tenant";
@@ -62,9 +64,13 @@ export function createServer(ctx: TenantContext): McpServer {
     version: "0.5.0",
   });
 
-  // Before the first tool: every one registered below is in the audit log.
+  // Before the first tool: every call of one registered below is logged and
+  // traced (src/observe), and is in the audit log.
+  logToolCalls(server, ctx);
   auditTools(server, ctx);
   announceScopes(server);
+  // Each app sees the one report tool that fits it, with or without Tasks.
+  showOneReportTool(server);
 
   // Built here and passed in, so no tool imports the Worker's env: a tool that
   // could read env could also reach a database binding and skip the tenant router.
@@ -101,7 +107,8 @@ export function createServer(ctx: TenantContext): McpServer {
   // Workflow (src/reports). Like the queue, the Workflow binding is passed in.
   // generate_sales_report answers with an MCP task where the client supports
   // Tasks; the tasks/ methods follow it. start_sales_report and
-  // get_report_status do the same job for every other client.
+  // get_report_status do the same job for every other client. Each client is
+  // shown only the one that fits it (src/tools/one-report-tool.ts).
   registerGenerateSalesReport(server, ctx, env.SALES_REPORT);
   attachTasks(server, ctx, env.SALES_REPORT);
   registerStartSalesReport(server, ctx, env.SALES_REPORT);

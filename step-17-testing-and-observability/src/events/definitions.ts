@@ -92,7 +92,8 @@ export const orderCreated = define({
  * - Never sent while the company has no monthly target.
  *
  * What a client can do next: get_sales_summary for the month (the sales
- * chart widget), or generate_sales_report (a task). The skill
+ * chart widget), or the yearly report
+ * (generate_sales_report as a task, or start_sales_report). The skill
  * sales-event-follow-up tells the model how to choose.
  */
 export const salesThresholdReached = define({
@@ -100,7 +101,7 @@ export const salesThresholdReached = define({
   title: "Monthly sales target reached",
   description:
     "The user's company reached its monthly sales target. Sent once for a month and target, when an order takes the month's total to the target or past it. " +
-    "Company admins set the target. For the figures behind it, call get_sales_summary for that month. If the user asked for a report when this happens, call generate_sales_report for that year.",
+    "Company admins set the target. For the figures behind it, call get_sales_summary for that month. If the user asked for a report when this happens, start the sales report for that year.",
   data: z.object({
     month: z
       .string()

@@ -2,6 +2,7 @@ import { waitUntil } from "cloudflare:workers";
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { Client } from "pg";
 import { forTenant } from "./db/tenant";
+import { noteError } from "./observe/current-call";
 import { describeError } from "./redact";
 import type { TenantContext } from "./tenant/context";
 import type { ServiceEnvelope } from "./tenant/service";
@@ -74,6 +75,7 @@ export async function audited<T>(ctx: TenantContext, action: string, changes: bo
     try {
       await save(ctx, action, "started");
     } catch (err) {
+      noteError(err);
       console.error("audit log unavailable, so nothing was changed", { orgId: ctx.orgId, requestId: ctx.requestId, action, error: describeError(err) });
       throw new AuditUnavailableError();
     }
@@ -89,7 +91,7 @@ export async function audited<T>(ctx: TenantContext, action: string, changes: bo
 }
 
 /** How a tool call ended, read from its answer. */
-function resultOfTool(answer: unknown): AuditResult {
+export function resultOfTool(answer: unknown): AuditResult {
   const a = answer as { resultType?: string; isError?: boolean; structuredContent?: { confirmation_required?: unknown }; content?: { text?: string }[] } | undefined;
   if (a?.resultType === "input_required" || a?.structuredContent?.confirmation_required === true) return "asked";
   if (!a?.isError) return "ok";

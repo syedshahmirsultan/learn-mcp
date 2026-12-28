@@ -1,5 +1,7 @@
 /**
- * The ten business questions answer_business_question can answer.
+ * The seven business questions answer_business_question can answer. Revenue by
+ * month, by product and by customer are not here: get_sales_summary answers
+ * those (src/sales/totals.ts), so each question has one home.
  *
  * Each is FIXED SQL that we wrote and reviewed. The model only picks a
  * question by name and may give a year and a limit; those arrive as query
@@ -9,7 +11,7 @@
  */
 
 import type { Client } from "pg";
-import { LINES, totalsSql } from "./totals";
+import { LINES } from "./totals";
 
 // Only orders in the chosen year, or all years when year is null.
 // It compares the date column directly, so the (org_id, order_date) index works.
@@ -27,25 +29,6 @@ export interface Question {
 }
 
 export const QUESTIONS = {
-  // These three share their SQL with get_sales_summary (src/sales/totals.ts).
-  monthly_revenue: {
-    title: "Revenue by month",
-    about: "orders and revenue for each month",
-    inputs: ["year"],
-    sql: totalsSql("month", inYear("$2")),
-  },
-  top_products: {
-    title: "Top products by revenue",
-    about: "best-selling products by revenue, with units sold",
-    inputs: ["year", "limit"],
-    sql: totalsSql("product", inYear("$2"), "$3"),
-  },
-  best_customers: {
-    title: "Best customers by revenue",
-    about: "customers who spent the most, with their city and number of orders",
-    inputs: ["year", "limit"],
-    sql: totalsSql("customer", inYear("$2"), "$3"),
-  },
   revenue_by_category: {
     title: "Revenue by category",
     about: "revenue and units per product category, with each category's share",

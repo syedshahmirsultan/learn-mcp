@@ -1,4 +1,5 @@
 import { Client } from "pg";
+import { inSpan } from "../observe/spans";
 import { errorText } from "../redact";
 
 /**
@@ -43,7 +44,7 @@ export async function withDb<T>(connectionString: string, fn: (db: Client) => Pr
     console.error("[db] connection error:", errorText(err));
   });
 
-  await client.connect();
+  await inSpan("db connect", { "db.system.name": "postgresql" }, () => client.connect());
   try {
     return await fn(client);
   } finally {

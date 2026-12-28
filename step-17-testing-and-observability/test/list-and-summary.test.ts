@@ -103,12 +103,18 @@ describe("list_orders", () => {
 });
 
 describe("get_sales_summary", () => {
-  it("by month gives the same months as answer_business_question's monthly_revenue", async () => {
+  it("by month: 12 months that add up to the year's revenue", async () => {
     const res = await summary({ groupBy: "month" });
-    const ask = (await callTool("answer_business_question", { question: "monthly_revenue", year: 2025 }, (await user()).token))
-      .result;
-    expect(res.structuredContent.rows).toEqual(ask.structuredContent.rows);
+    const rows = res.structuredContent.rows as { revenue: number }[];
+    expect(rows).toHaveLength(12);
+    expect(rows[0]).toEqual({ month: "2025-01", orders: 8, revenue: 74800 });
+    expect(rows.reduce((sum, r) => sum + r.revenue, 0)).toBe(1127970);
     expect(res.structuredContent).toMatchObject({ total: { orders: 119, revenue: 1127970 }, groups: 12 });
+  });
+
+  it("by customer: the best customer first", async () => {
+    const res = await summary({ groupBy: "customer", limit: 3 });
+    expect(res.structuredContent.rows[0]).toEqual({ customer: "Mariam Javed", city: "Islamabad", orders: 9, revenue: 128640 });
   });
 
   it("by product, top rows only, with the number of products", async () => {

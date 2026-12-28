@@ -4,7 +4,7 @@ import { authInfoFor, withoutCredentials } from "../src/auth/access-token";
 import { SCOPES, SIGN_IN_SCOPES, type Scope } from "../src/auth/scopes";
 import type { TenantContext } from "../src/tenant";
 import { accessTokenFor, signUpTestUser, type TestUser } from "./auth";
-import { request, rpc } from "./rpc";
+import { everyTool, request, rpc } from "./rpc";
 import { newSecret, webhookReceiver } from "./webhook-receiver";
 
 // What a connected app may do: the scopes in its token. And what stays a
@@ -47,7 +47,7 @@ async function expectMissing(res: Response, scope: Scope, alreadyGranted: Scope[
 
 describe("a scope per tool", { timeout: 180_000 }, () => {
   it("every tool the server has names its scope, and is refused without it", async () => {
-    const listed = await rpc(1, "tools/list", {}, undefined, await tokenWith());
+    const listed = { result: await everyTool(await tokenWith()) };
     expect(listed.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(Object.values(TOOLS).flat().sort());
 
     for (const scope of SCOPES) {
@@ -62,7 +62,7 @@ describe("a scope per tool", { timeout: 180_000 }, () => {
   });
 
   it("the tool list says which scope each tool needs, so an app can ask for it first", async () => {
-    const listed = await rpc(1, "tools/list", {}, undefined, await tokenWith());
+    const listed = { result: await everyTool(await tokenWith()) };
     for (const tool of listed.result.tools as { name: string; _meta?: Record<string, unknown> }[]) {
       const scope = SCOPES.find((s) => (TOOLS[s] as readonly string[]).includes(tool.name));
       expect(tool._meta?.securitySchemes, tool.name).toEqual([{ type: "oauth2", scopes: [scope] }]);

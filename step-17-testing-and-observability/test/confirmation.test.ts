@@ -5,7 +5,7 @@ import { bindingOf, CONFIRM_SECONDS } from "../src/confirm/seal";
 import { userState } from "../src/state";
 import { accessTokenFor, signUpTestUser, type TestUser } from "./auth";
 import { withOwnerDb } from "./owner-db";
-import { callConfirmed, callTool, rpc } from "./rpc";
+import { callConfirmed, callTool, everyTool, rpc } from "./rpc";
 import { seedDemoInto } from "./sales";
 
 // Ask before harm (src/confirm): every destructive or irreversible tool asks
@@ -300,7 +300,7 @@ describe("every destructive or irreversible tool", () => {
   }, 300_000);
 
   it("is on this list, and every tool marked destructive has a confirmation", async () => {
-    const { tools } = (await rpc(1, "tools/list", {}, undefined, ana.token)).result;
+    const { tools } = (await everyTool(ana.token));
     const confirming = tools.filter((t: any) => t.inputSchema.properties?.confirmation_token).map((t: any) => t.name);
     expect(confirming.sort()).toEqual(Object.keys(cases()).sort());
     for (const t of tools.filter((t: any) => t.annotations.destructiveHint)) expect(confirming).toContain(t.name);

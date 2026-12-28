@@ -18,12 +18,13 @@ const Year = z
 export function buildReviewSalesText(year?: string): string {
   const period = year ? `for ${year}` : "across all years";
   const yearArg = year ? `, with year ${year}` : "";
+  const dates = year ? `, from ${year}-01-01 to ${year}-12-31` : "";
   return [
     `Give me a short review of my company's sales ${period}.`,
     "",
-    `1. Call answer_business_question with monthly_revenue${yearArg} to see the trend.`,
-    `2. Call it with top_products, best_customers and revenue_by_category${yearArg}.`,
-    "3. Call it with inactive_customers to find customers to follow up.",
+    `1. Call get_sales_summary by month${dates}${year ? "" : ", with limit 50"} to see the trend.`,
+    `2. Call it by product and by customer${dates}, then answer_business_question with revenue_by_category${yearArg}.`,
+    "3. Call answer_business_question with inactive_customers to find customers to follow up.",
     "4. Write five or six bullet points: the trend, what sells, who buys, and one suggested action. Quote the numbers you were given.",
     "",
     "Only use numbers the tools return. If a tool says there is no sales data, say so and stop.",

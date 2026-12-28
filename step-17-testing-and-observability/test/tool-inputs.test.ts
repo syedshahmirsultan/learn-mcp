@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { signUpTestUser } from "./auth";
-import { callTool, rpc } from "./rpc";
+import { callTool, everyTool } from "./rpc";
 
 // Every tool's input is checked before its handler runs: no unknown
 // arguments, and a limit on every value.
@@ -9,7 +9,7 @@ let token: string;
 let tools: { name: string; inputSchema: any }[];
 beforeAll(async () => {
   token = (await signUpTestUser("Inputs")).token;
-  tools = (await rpc(1, "tools/list", {}, undefined, token)).result.tools;
+  tools = (await everyTool(token)).tools;
 }, 60_000);
 
 /** Every schema of one value, however deep, with its path. */

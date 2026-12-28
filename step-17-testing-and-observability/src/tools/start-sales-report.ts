@@ -30,7 +30,8 @@ const Output = z.object({
  * Starts a sales report for a year: the generate_sales_report Workflow
  * (src/reports/workflow.ts) does the work in the background, and this tool
  * answers straight away with the report's ID.
- * src/reports/begin.ts does the starting.
+ * src/reports/begin.ts does the starting. This is the fallback for clients
+ * without the Tasks extension, and only they see it (one-report-tool.ts).
  *
  * Any member may start one: a report only reads the company's sales.
  */
@@ -43,8 +44,9 @@ export function registerStartSalesReport(server: McpServer, ctx: TenantContext, 
       description:
         "Start building the user's company's sales report for one calendar year, in the background: total revenue, orders and units, every month, and the top 10 products and customers. " +
         "It returns a report ID straight away, BEFORE the report is ready: tell the user it has started, then use get_report_status to follow it (usually under a minute). " +
+        "One report covers one year: for several years, start one for each. " +
         "If the user already has a report for that year in progress, it returns that one instead of starting another, so it is safe to call again. " +
-        "For a quick answer about sales, use get_sales_summary or answer_business_question instead. Only start a report when the user asks for one.",
+        "For a quick answer about sales, use get_sales_summary or answer_business_question instead. Only start a report when the user asks for one, now or earlier, such as 'when we reach the monthly target, start the yearly report'.",
       inputSchema: z.strictObject({
         year: yearInput(),
       }),

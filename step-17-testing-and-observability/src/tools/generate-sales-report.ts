@@ -13,11 +13,12 @@ import { guardWrite, toolError } from "./errors";
 import { yearInput } from "./start-sales-report";
 
 /**
- * The yearly sales report as an MCP task. It starts the same Workflow as
+ * The yearly sales report as an MCP task. Listed only to clients that support
+ * Tasks (one-report-tool.ts); every other client sees start_sales_report. It starts the same Workflow as
  * start_sales_report, then answers in one of two ways:
  * - to a client that supports Tasks: a task handle. The client follows it
  *   with tasks/get and hands the model the finished report by itself;
- * - to any other client: the report's ID, to follow with get_report_status.
+ * - to any other client that calls it all the same: the report's ID, to follow with get_report_status.
  *
  * It can also cover several years (through_year). Such a report first asks the
  * user to confirm its size, through the task, so it needs a client that
@@ -33,8 +34,8 @@ export function registerGenerateSalesReport(server: McpServer, ctx: TenantContex
     {
       title: "Generate a yearly sales report",
       description:
-        "Build the user's company's sales report for one calendar year, or for several in a row with through_year: total revenue, orders and units, every month, and the top 10 products and customers. Use this one rather than start_sales_report. " +
-        "It takes up to a few minutes. In an app that supports tasks, the finished report comes back by itself. Otherwise this returns a report ID straight away, BEFORE the report is ready: tell the user it has started, then follow it with get_report_status. " +
+        "Build the user's company's sales report for one calendar year, or for several in a row with through_year: total revenue, orders and units, every month, and the top 10 products and customers. " +
+        "It takes up to a few minutes, and the finished report comes back by itself. If this returns a report ID instead, the report is NOT ready yet: tell the user it has started, then follow it with get_report_status. " +
         "A report over more than one year asks the user to confirm its size before it is built. " +
         "If the user already has a report for the same years in progress, it returns that one instead of starting another, so it is safe to call again. " +
         "For a quick answer about sales, use get_sales_summary or answer_business_question instead. Only generate a report when the user asks for one, now or earlier, such as 'when we reach the monthly target, start the yearly report'.",

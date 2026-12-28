@@ -39,9 +39,9 @@ Call `list_orders` with order_no = the event's order number. It shows the order 
 
 1. Call `get_sales_summary` with `groupBy: "product"`, `from` and `to` = the first and last day of the event's `month`, and `limit: 10`. It draws the chart of what sold.
 2. Reply in two or three sentences: the month and the target that was reached, the month's sales now, and the products that made up most of it.
-3. **If, and only if, the user asked for a report when this happens**, call `generate_sales_report` with `year` = the year in the event's `month`. If the report is already being built, the tool returns that one, so a repeat does no harm.
-   - In an app that supports tasks, the finished report comes back by itself.
-   - Otherwise, say that it has started, and check it later with `get_report_status`.
+3. **If, and only if, the user asked for a report when this happens**, start the report with `year` = the year in the event's `month`. If the report is already being built, the tool returns that one, so a repeat does no harm. This app offers one of two tools for it: `generate_sales_report` or `start_sales_report`. Use the one you have.
+   - With `generate_sales_report`, the finished report comes back by itself.
+   - With `start_sales_report`, say that it has started, and check it later with `get_report_status`.
    - If the user didn't ask for one, offer it.
 
 For a full look at the month, use the `monthly-sales-review` skill after the month has ended.

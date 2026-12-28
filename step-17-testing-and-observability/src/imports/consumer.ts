@@ -3,6 +3,7 @@ import { z } from "zod";
 import { roleInCompany } from "../auth/create-auth";
 import { forService, forTenant, lookupPlacement } from "../db/tenant";
 import { publishAfter, type EventQueue } from "../events/queue";
+import { inSpan, shortName } from "../observe/spans";
 import { lockOrders } from "../sales/create-order";
 import type { TenantEnvelope } from "../tenant/context";
 import { asService, TenantEnvelopeInput } from "../tenant/service";
@@ -164,10 +165,12 @@ async function eachMessage(batch: MessageBatch, handle: (message: OrderImportMes
       continue;
     }
     try {
-      await handle(parsed.data);
+      const { tenant, importId, rows } = parsed.data;
+      const labels = { "app.request_id": tenant.requestId, "app.org_id": tenant.orgId, "app.import_id": importId, "app.rows": rows.length, "app.attempt": message.attempts };
+      await inSpan(`queue process ${shortName(batch.queue)}`, labels, () => handle(parsed.data));
       message.ack();
     } catch (err) {
-      logFailure(`queue ${batch.queue}`, err);
+      logFailure(`queue ${batch.queue}`, err, parsed.data.tenant);
       message.retry();
     }
   }

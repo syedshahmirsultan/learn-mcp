@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rpc } from "./rpc";
+import { everyTool, rpc } from "./rpc";
 import { SHARED_SKILLS } from "../src/skills";
 import { renderPlaybookSkill } from "../src/skills/company-playbook";
 
@@ -71,7 +71,7 @@ describe("skills extension", () => {
   // Skills and tools are versioned together: a renamed or removed tool must
   // fail here, not in a client after release.
   it("names only tools the server offers", async () => {
-    const tools = new Set(((await rpc(9, "tools/list", {})).result.tools as { name: string }[]).map((t) => t.name));
+    const tools = new Set(((await everyTool()).tools as { name: string }[]).map((t) => t.name));
     const playbook = renderPlaybookSkill({ salesTargets: [], productTerms: [], signOffSteps: [], updatedAt: "2026-12-11T00:00:00Z" });
     for (const [skill, files] of Object.entries({ ...SHARED_SKILLS, "company-playbook": playbook })) {
       const named = new Set(Object.values(files).flatMap((text) => [...text.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1])));

@@ -56,7 +56,7 @@ export function registerGetReportStatus(server: McpServer, ctx: TenantContext, w
     {
       title: "Check a sales report",
       description:
-        "How far a sales report started with generate_sales_report or start_sales_report has come: its status, the step it is on, pages read, any error and, once it is built, a short summary (revenue, orders, best month, top 3 products and customers). " +
+        "How far a yearly sales report the user started has come: its status, the step it is on, pages read, any error and, once it is built, a short summary (revenue, orders, best month, top 3 products and customers). " +
         "Leave out report_id for the user's most recent report. Users see their own reports; company admins can also see colleagues' reports. " +
         "If it is still being built, tell the user how far it is and check again in about 30 seconds, not in a loop: where the app shows it as a widget, that updates by itself. " +
         "A built report waits up to 7 days for a company admin to approve it with approve_report; show the summary to the user before anyone approves it.",
@@ -64,7 +64,7 @@ export function registerGetReportStatus(server: McpServer, ctx: TenantContext, w
         report_id: z
           .uuid({ error: "report_id must be the ID the report was started with." })
           .optional()
-          .describe("The ID generate_sales_report or start_sales_report returned. Leave out for the user's most recent report."),
+          .describe("The ID returned when the report was started. Leave out for the user's most recent report."),
         include_report: z
           .boolean()
           .optional()
@@ -82,7 +82,7 @@ export function registerGetReportStatus(server: McpServer, ctx: TenantContext, w
         return toolError(
           report_id
             ? "There is no report with this ID that the user can see in this company. Check the ID, or leave it out for their most recent report."
-            : "The user hasn't started any sales reports in this company. start_sales_report starts one.",
+            : "The user hasn't started any sales reports in this company. Offer to start one.",
         );
       }
 
@@ -91,7 +91,7 @@ export function registerGetReportStatus(server: McpServer, ctx: TenantContext, w
       // (or is gone): it died without recording why. Say so instead of
       // letting the model wait for ever.
       if (isOpen(row) && (await runIsDead(workflow, row.report_id))) {
-        error = "The report's background run has stopped without finishing it. Start a new report with start_sales_report.";
+        error = "The report's background run has stopped without finishing it. Offer to start a new one.";
       }
       const out = toOutput(row, ctx.userId, error, include_report === true);
       return { content: [{ type: "text" as const, text: describe(out) }], structuredContent: out };

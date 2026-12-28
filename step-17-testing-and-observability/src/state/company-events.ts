@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { matches, type OutboxEvent } from "../events/outbox";
 import type { EventMessage } from "../events/queue";
+import { inSpan } from "../observe/spans";
 import { describeError } from "../redact";
 import type { TenantEnvelope } from "../tenant/context";
 import type { ServiceEnvelope } from "../tenant/service";
@@ -330,7 +331,8 @@ export class CompanyEvents extends DurableObject {
     if (sweep && sweep.due_at <= Date.now()) {
       let sent = true;
       try {
-        await this.queue.send({ kind: "publish", tenant: JSON.parse(sweep.tenant) as ServiceEnvelope<"event-publisher"> });
+        const tenant = JSON.parse(sweep.tenant) as ServiceEnvelope<"event-publisher">;
+        await inSpan("queue send events", { "app.request_id": tenant.requestId, "app.org_id": tenant.orgId, "app.kind": "publish" }, () => this.queue.send({ kind: "publish", tenant }));
       } catch (err) {
         sent = false;
         console.error("event sweep: the queue refused the message, trying again in a minute", { error: describeError(err) });
