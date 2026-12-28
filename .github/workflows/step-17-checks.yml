@@ -1,0 +1,71 @@
+# Step 17: the typecheck, every test and the architecture check, on every push.
+#
+# The server tests make their own Neon branch, so they need two repository
+# secrets (GitHub: Settings > Secrets and variables > Actions): NEON_API_KEY and
+# NEON_PROJECT_ID, the same values as your git-ignored .env.test. They need no
+# Cloudflare login: the tests use an offline embedder and no remote bindings.
+#
+# This workflow only checks. It never deploys.
+name: step-17 checks
+
+on: push
+
+permissions:
+  contents: read
+
+# Pushes to one branch wait for each other. A run isn't cancelled halfway,
+# because it would leave its Neon test branches behind.
+concurrency:
+  group: step-17-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: step-17-testing-and-observability
+
+jobs:
+  architecture:
+    name: Architecture check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/check-architecture.sh
+
+  types-and-widgets:
+    name: Typecheck and widget tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: step-17-testing-and-observability/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:widgets
+
+  server:
+    name: Server tests (${{ matrix.half }} of 2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      # One half failing doesn't hide what the other half would have found.
+      fail-fast: false
+      matrix:
+        half: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: step-17-testing-and-observability/package-lock.json
+      - run: npm ci
+      - run: npm run build:widgets
+      - run: npx vitest run --shard=${{ matrix.half }}/2
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
