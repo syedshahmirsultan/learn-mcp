@@ -1,11 +1,11 @@
-# Verification: step 17, 28 December 2026, commit <short hash, added after I commit>
+# Verification: step 17, 28 December 2026, commit `6ea9d7c`
 
 Server: https://learn-mcp-step-17.syedshahmirsultan1.workers.dev/mcp
 
 | Level | What ran | Result | Evidence |
 | --- | --- | --- | --- |
-| 1. Source code | `npm run typecheck`; `bash scripts/check-architecture.sh` | Pass: no type errors, 17 of 17 architecture checks | [ARCHITECTURE.md](ARCHITECTURE.md); CI run: not yet, nothing is pushed |
-| 2. Automated tests | `npm run test:server` (run in two parts); `npm run test:widgets` | Pass: 767 server tests, with the cross-tenant suites, and 17 widget tests. 3 more tests, for the oracle comparison, were added later and pass on their own | CI run: not yet. The 30-prompt eval set has not been run (see below) |
+| 1. Source code | `npm run typecheck`; `bash scripts/check-architecture.sh` | Pass: no type errors, 17 of 17 architecture checks | [ARCHITECTURE.md](ARCHITECTURE.md); [CI run, passed](https://github.com/syedshahmirsultan/learn-mcp/actions/runs/52290518433) |
+| 2. Automated tests | `npm run test:server` (run in two parts); `npm run test:widgets` | Pass: 767 server tests, with the cross-tenant suites, and 17 widget tests. 3 more tests, for the oracle comparison, were added later and pass on their own | [CI run, passed](https://github.com/syedshahmirsultan/learn-mcp/actions/runs/52290518433) |
 | 3. Browser | Claude in Chrome on claude.ai, 10 oracle questions as two test users | 10 of 10 show what the oracle says. 2 display problems found, not fixed | [verification/browser/results.md](verification/browser/results.md) and its screenshots |
 | 4. Domain | `npm run oracle`: 10 oracle cases over MCP as two test users, money exact to the cent | 10 of 10 match | [verification/oracle.md](verification/oracle.md), [verification/oracle-results.md](verification/oracle-results.md) |
 
