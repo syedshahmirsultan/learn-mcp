@@ -49,4 +49,3 @@ Practice: (your answers, on one line)
 ## Reflection
 
 I learned about designing the architecture, the importance of architecture, and knowing how you should design production-grade systems, which a lot of companies can use. It was not that hard, and in my future connectors, I will keep these principles in my mind while designing architecture and security layers. 
-- What I will learn next on my own:

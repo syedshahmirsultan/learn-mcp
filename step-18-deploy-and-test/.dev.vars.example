@@ -1,0 +1,19 @@
+# Copy this file to .dev.vars for `npm run dev` and `npm test` (.dev.vars is git-ignored).
+# Generate a secret with:  node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+BETTER_AUTH_SECRET=replace-with-a-random-32-byte-secret
+# The key that seals confirmations (src/confirm). Another random value, not the one above.
+CONFIRMATION_SECRET=replace-with-another-random-32-byte-secret
+# Local origin of `npm run dev`. Production uses the value in cloudflare.config.ts.
+BETTER_AUTH_URL=http://localhost:8787
+# The business database (Neon) is NOT set here. The Worker reaches it through
+# the HYPERDRIVE binding, and npm run dev gets the dev branch's connection
+# string from the .env file instead (see .env.example), because cf dev reads
+# CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE from .env or the
+# shell, not from .dev.vars.
+
+# Only for `npm run evals` (scripts/evals.ts), never for the Worker. Optional: without
+# API credits, do the manual pass in evals/manual-pass.md instead.
+# ANTHROPIC_API_KEY=
+# STAGING_MCP_URL=https://learn-mcp-step-18.<your-subdomain>.workers.dev/mcp
+# An access token that allows sales:read only. It lasts an hour.
+# STAGING_MCP_TOKEN=
