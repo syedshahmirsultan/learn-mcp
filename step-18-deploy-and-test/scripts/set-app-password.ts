@@ -10,6 +10,9 @@
  *   Writes APP_DATABASE_URL to .env.step-18, for `npm run hyperdrive:create`
  *   or `npm run hyperdrive:update`.
  *
+ * npm run db:set-app-password:staging  -> the step-18-staging branch
+ *   (.env.step-18-staging), the same way, for the :staging commands.
+ *
  * Run it after the branch's migrations (the role is made by migration 0006),
  * and again whenever you want to rotate the password. After rotating
  * step-18, run `npm run hyperdrive:update` so every Hyperdrive config (shared
@@ -24,6 +27,7 @@ import { DEDICATED, withDatabase } from "./tenant-databases.ts";
 const TARGETS = {
   dev: { file: ".env", key: "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE" },
   "step-18": { file: ".env.step-18", key: "APP_DATABASE_URL" },
+  staging: { file: ".env.step-18-staging", key: "APP_DATABASE_URL" },
 } as const;
 
 const target = process.argv[2] as keyof typeof TARGETS;

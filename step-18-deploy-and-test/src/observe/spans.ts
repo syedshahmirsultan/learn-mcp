@@ -29,5 +29,5 @@ export function inSpan<T>(name: string, labels: Labels, work: (span: Span) => Pr
   });
 }
 
-/** "learn-mcp-step-18-order-imports" as "order-imports", for a span's name. */
-export const shortName = (queue: string) => queue.replace(/^learn-mcp-step-\d+-/, "");
+/** "learn-mcp-step-18-order-imports" as "order-imports", for a span's name: the same in every environment. */
+export const shortName = (queue: string) => queue.replace(/^learn-mcp-step-\d+-(?:dev-|staging-)?/, "");

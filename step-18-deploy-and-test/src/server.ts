@@ -61,7 +61,7 @@ import type { TenantContext } from "./tenant";
 export function createServer(ctx: TenantContext): McpServer {
   const server = new McpServer({
     name: "learn-mcp-step-18",
-    version: "0.5.0",
+    version: "1.0.0",
   });
 
   // Before the first tool: every call of one registered below is logged and

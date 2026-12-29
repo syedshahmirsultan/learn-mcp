@@ -1,5 +1,6 @@
 /**
- * npm run oracle
+ * npm run oracle                 against staging, before a release
+ * npm run oracle -- production   against production
  *
  * Level 4 (docs/agentic-app-verification.md): asks the deployed server each
  * question in verification/oracle-cases.json over MCP, as test user A or B,
@@ -19,6 +20,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { deployedEnvironment } from "../environments.ts";
 import { mismatches } from "../src/evals/oracle-check.ts";
 
 type UserName = "A" | "B";
@@ -43,8 +45,7 @@ interface ToolResult {
 
 const file = (name: string) => join(dirname(fileURLToPath(import.meta.url)), "..", "verification", name);
 const oracle = JSON.parse(await readFile(file("oracle-cases.json"), "utf8")) as {
-  server: string;
-  users: Record<UserName, { orgId: string }>;
+  users: Record<string, Record<UserName, { orgId: string }>>;
   cases: Case[];
 };
 
@@ -53,7 +54,11 @@ await new Promise<void>((ready) => listener.listen(0, "127.0.0.1", ready));
 const redirectUri = `http://127.0.0.1:${(listener.address() as AddressInfo).port}/callback`;
 
 // Where to sign in: the server says so itself (OAuth discovery).
-const origin = new URL(oracle.server).origin;
+const target = process.argv[2] ?? "staging";
+const server = `${deployedEnvironment(target).url}/mcp`;
+const users = oracle.users[target]!;
+if (!users.A.orgId || !users.B.orgId) stop(`Put the IDs of ${target}'s two test companies in verification/oracle-cases.json first (the whoami tool shows them).`);
+const origin = new URL(server).origin;
 const resource = await getJson<{ authorization_servers: string[] }>(`${origin}/.well-known/oauth-protected-resource/mcp`);
 const issuer = new URL(resource.authorization_servers[0]!);
 const endpoints = await getJson<{ authorization_endpoint: string; token_endpoint: string; registration_endpoint: string }>(
@@ -77,8 +82,8 @@ for (const name of ["A", "B"] as const) {
   tokens[name] = await signIn(name);
   // The oracle is about one company each, so a mix-up must stop the run.
   const who = (await callTool(tokens[name], "whoami", {})).structuredContent as { orgId?: string } | undefined;
-  if (who?.orgId !== oracle.users[name].orgId) {
-    stop(`You signed in to company ${who?.orgId?.slice(0, 4)}..., but test user ${name} belongs to ${oracle.users[name].orgId.slice(0, 4)}.... Run it again and sign in as the other user.`);
+  if (who?.orgId !== users[name].orgId) {
+    stop(`You signed in to company ${who?.orgId?.slice(0, 4)}..., but test user ${name} belongs to ${users[name].orgId.slice(0, 4)}.... Run it again and sign in as the other user.`);
   }
   console.log(`Signed in as test user ${name}.`);
 }
@@ -87,7 +92,7 @@ listener.close();
 const rows: string[] = [];
 let failed = 0;
 for (const c of oracle.cases) {
-  const result = await callTool(tokens[c.as], c.tool, c.args);
+  const result = await callTool(tokens[c.as], c.tool, withCompanies(c.args));
   const problems: string[] = [];
   if (c.refused) {
     if (!result.isError) problems.push("expected a refusal, got an answer");
@@ -108,10 +113,15 @@ for (const c of oracle.cases) {
 const summary = `${oracle.cases.length - failed} of ${oracle.cases.length} cases match the oracle.`;
 await writeFile(
   file("oracle-results.md"),
-  `# Oracle results\n\nWritten by \`npm run oracle\` on ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC, against ${oracle.server}\n\n**${summary}**\n\n| Case | User | Question | Tool | Oracle | Result |\n| --- | --- | --- | --- | --- | --- |\n${rows.join("\n")}\n`,
+  `# Oracle results\n\nWritten by \`npm run oracle\` on ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC, against ${server}\n\n**${summary}**\n\n| Case | User | Question | Tool | Oracle | Result |\n| --- | --- | --- | --- | --- | --- |\n${rows.join("\n")}\n`,
 );
 console.log(`\n${summary} Saved in verification/oracle-results.md`);
 process.exit(failed ? 1 : 0);
+
+/** "$A" and "$B" in a case's arguments stand for the two companies' IDs, which differ in each environment. */
+function withCompanies(args: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(args).map(([k, v]) => [k, v === "$A" ? users.A.orgId : v === "$B" ? users.B.orgId : v]));
+}
 
 /** One OAuth sign-in with PKCE. The person signs in on the server's own page. */
 async function signIn(name: UserName): Promise<string> {
@@ -123,7 +133,7 @@ async function signIn(name: UserName): Promise<string> {
     client_id: clientId,
     redirect_uri: redirectUri,
     scope: "sales:read",
-    resource: oracle.server,
+    resource: server,
     state,
     code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     code_challenge_method: "S256",
@@ -158,14 +168,14 @@ async function signIn(name: UserName): Promise<string> {
       redirect_uri: redirectUri,
       client_id: clientId,
       code_verifier: verifier,
-      resource: oracle.server,
+      resource: server,
     }),
   });
   return token.access_token;
 }
 
 async function callTool(token: string, name: string, args: Record<string, unknown>): Promise<ToolResult> {
-  const response = await fetch(oracle.server, {
+  const response = await fetch(server, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${token}`,

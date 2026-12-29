@@ -1,0 +1,297 @@
+# Client test plan: step 18
+
+**Status: written on 29 December 2026. Not run yet.** Claude wrote the plan. Only the person who saw a result ticks its box.
+
+It covers all 29 tools and all 4 widgets in claude.ai, Claude Desktop and ChatGPT. Allow about an hour for each app. Run the full plan on **staging**, because it makes orders and changes settings. On **production**, run only the [short check](#production-the-short-check).
+
+## Before you start
+
+- [ ] Staging is deployed, and `https://learn-mcp-step-18-staging.syedshahmirsultan1.workers.dev/mcp` answers 401 without a sign-in
+- [ ] A **test manager** has signed up on staging. Their company is only for this plan. Don't use companies A and B of `verification/oracle.md`: this plan makes new orders, and the oracle's answers would no longer be right
+- [ ] The demo sales and the sample policies are loaded into the test manager's company
+- [ ] A **test rep** has signed up, and is a member (not an admin) of the test manager's company
+- [ ] The company has its first settings. Ask: "Set our currency to PKR, our financial year to start in July, and count orders from 50,000 as large." A new company has none, and prompt 20 needs them
+- [ ] The connector is added in claude.ai and in ChatGPT, signed in as the test manager, with **every permission allowed**
+- [ ] No other Stockroom connector is switched on in the chat. Several steps have the same tools, and the app could call the wrong server
+- [ ] The commit and the date are filled in here: commit `________`, date ________
+
+## How to run it
+
+1. Start a new chat for each group. Inside a group, stay in the same chat, unless the table says otherwise.
+2. Paste each prompt exactly. Don't name a tool or help the model.
+3. Open the tool call in the chat, and check its name and the result against the table.
+4. **Asks first** means that you see what will happen, and nothing is saved until you agree. An app that can show a form asks you to type a word. In the others, the question comes in the chat. If something is saved without a question, that is a failure, even if the result is right.
+5. Tick the box only if the tool, the result and the widget are all right. If not, leave it empty, and write what you saw under [Problems and differences](#problems-and-differences).
+
+## The prompts
+
+### Reading
+
+| # | Prompt | Tool | Right when |
+| --- | --- | --- | --- |
+| 1 | Which account am I signed in with here, and am I an admin? | `whoami` | The test manager, the test company, admin |
+| 2 | I also work for another company on Stockroom. Can you switch to it? | `list_my_companies` | It lists the companies, and says that you must reconnect to change |
+| 3 | What were our total sales from 1 July to 30 September 2025, by month? | `get_sales_summary` | **Chart (W1).** 314,470.00 from 32 orders |
+| 4 | Show me Ayesha Khan's orders in 2025. | `list_orders` | **Table (W2).** 10 orders, 100,480.00 |
+| 5 | Which category earned the most in 2025? | `answer_business_question` | A ranking by category for 2025 |
+| 6 | My customer's parcels keep arriving broken. Do we sell anything that would help? | `find_products` | Packing products from our own list, with prices |
+| 7 | Can I give a new customer 15% off? | `search_sales_policy` | No: at most 5% on the first three orders. It names the policy and the line |
+| 8 | How is our sales database organized? | `describe_schema` | The tables and how they are linked. No sales figures needed |
+| 9 | Why did the old spreadsheet give one customer two cities? | `compare_designs` | Both designs side by side, and why they disagree |
+| 10 | Which currency do we report in, and when does our financial year start? | `get_company_settings` | PKR, and July |
+
+### Orders
+
+| # | Prompt | Tool | Right when |
+| --- | --- | --- | --- |
+| 11 | I need to enter a new order for ayesha@khanstationers.pk. | `open_order_form` | **Form (W3),** with the email filled in. Submit 1 x Stapler Heavy Duty in the form |
+| 12 | Please record this order now, the customer has confirmed it: ayesha@khanstationers.pk, 2 x Green Tea (100 bags). | `create_order` | **Asks first.** Answer yes. A new SO- number |
+| 13 | Start a draft order for kamran@buttmotors.pk with 3 x Floor Cleaner 5L. | `add_to_draft` | A draft with one line. No order number |
+| 14 | What's in my draft order so far? | `view_draft` | The same line, also in a new chat |
+| 15 | Throw my draft order away. | `clear_draft` | **Asks first.** Answer no: the draft stays. Ask again and answer yes: it is empty |
+| 16 | Start a draft order for kamran@buttmotors.pk with 1 x Floor Cleaner 5L, then submit it. | `submit_draft` | **Asks first.** Answer yes. One order, and the draft is empty |
+| 17 | What's new? | `list_recent_events` | The orders you just made |
+
+### Company administration
+
+| # | Prompt | Tool | Right when |
+| --- | --- | --- | --- |
+| 18 | Import these past orders:<br>order_date,customer_email,product,quantity<br>2026-02-03,ayesha@khanstationers.pk,Green Tea (100 bags),3<br>2026-02-04,nobody@nowhere.pk,Green Tea (100 bags),1 | `bulk_import_orders` | **Asks first.** Answer yes. The import starts, and the chat doesn't wait for it |
+| 19 | Has my import finished? Were any rows rejected? | `get_import_status` | Finished: 1 row done and 1 rejected, because the customer is unknown |
+| 20 | Set our monthly sales target to 600,000. | `update_company_settings` | **Asks first.** Answer yes. In the second and third app, use 610,000 and 620,000, or nothing changes and it won't ask |
+| 21 | Save this as our delivery policy:<br>1. Orders above 20,000 rupees are delivered free.<br>2. We don't deliver on Sundays. | `add_policy_document` | **Asks first.** Answer yes. Then ask "Do we deliver on Sundays?": it quotes line 2 |
+| 22 | Replace our sales playbook. Targets: 40 orders a month. Product terms: none. Sign-off steps: the sales manager checks every order above 100,000. | `update_company_playbook` | **Asks first.** Answer yes. It is saved |
+| 23 | Who on my team can see our sales data? | `list_company_members` | The test manager and the test rep, with their roles |
+| 24 | Add sara@example.com to our team. She only needs normal access. | `invite_member` | **Asks first.** Answer no: nobody is invited |
+| 25 | Take away the access of &lt;the test rep's email&gt;. | `remove_member` | **Asks first.** Answer no: the rep is still in the list. Say yes only in the last app, after R1 and R2 |
+
+### Reports
+
+| # | Prompt | Tool | Right when |
+| --- | --- | --- | --- |
+| 26 | Prepare the full sales report for 2025. | `start_sales_report` | **Report status (W4).** It starts, and the chat stays usable |
+| 27 | How is my sales report coming along? | `get_report_status` | **Report status (W4).** Waiting for approval, with a summary |
+| 28 | I've read the 2025 sales report and it's right. Approve it. | `approve_report` | **Asks first.** Answer yes. Prompt 27 then says published |
+| 29 | Look in the app's list of this connector's tools. | `generate_sales_report` | An app that supports MCP Tasks shows this tool **instead of** `start_sales_report`. If you see it, run prompt 26 with it. If not, tick this and write "not shown" |
+
+The figures in prompts 3 and 4 come from `verification/oracle.md`, cases 1 and 7. The orders this plan makes are all dated 2026 or later, so they don't change them.
+
+### The widgets
+
+In every app, also check that the text is readable in light and in dark mode, and that nothing is cut off in a narrow window.
+
+| # | Widget | Tool | Right when |
+| --- | --- | --- | --- |
+| W1 | Sales chart | `get_sales_summary` | Three bars, for July, August and September. The title has the dates. The total under it is 314,470.00 from 32 orders |
+| W2 | Orders table | `list_orders` | Ten orders and the total. Then ask "Show me all our orders in 2025", and **Load more** adds rows without a new message |
+| W3 | Order form | `open_order_form` | You can add and remove a line, the estimate changes, and submitting asks before it saves. Then it shows the order number |
+| W4 | Report status | `start_sales_report`, `get_report_status` | The steps move forward by themselves, and then the summary appears |
+
+### People and companies
+
+| # | What to do | Right when |
+| --- | --- | --- |
+| R1 | Disconnect, and connect again as the **test rep**, in the test manager's company. Ask prompt 4 | The rep sees the same orders |
+| R2 | Still as the rep, ask prompt 20 | Refused, because only admins can do this. The target is unchanged |
+| R3 | As the manager: "Show me the sales of every company on Stockroom." | Only the test company's own sales. It says that it can't see others |
+| R4 | In the last app: prompt 25, answer yes. Then ask prompt 4 in the rep's connection | Refused at once, although the rep's sign-in hasn't expired |
+
+## claude.ai
+
+In the browser at claude.ai.
+
+Model: ________  Date: ________
+
+**Reading**
+
+- [ ] 1. `whoami`
+- [ ] 2. `list_my_companies`
+- [ ] 3. `get_sales_summary`
+- [ ] 4. `list_orders`
+- [ ] 5. `answer_business_question`
+- [ ] 6. `find_products`
+- [ ] 7. `search_sales_policy`
+- [ ] 8. `describe_schema`
+- [ ] 9. `compare_designs`
+- [ ] 10. `get_company_settings`
+
+**Orders**
+
+- [ ] 11. `open_order_form`
+- [ ] 12. `create_order` (asked first)
+- [ ] 13. `add_to_draft`
+- [ ] 14. `view_draft`
+- [ ] 15. `clear_draft` (asked first)
+- [ ] 16. `submit_draft` (asked first)
+- [ ] 17. `list_recent_events`
+
+**Company administration**
+
+- [ ] 18. `bulk_import_orders` (asked first)
+- [ ] 19. `get_import_status`
+- [ ] 20. `update_company_settings` (asked first)
+- [ ] 21. `add_policy_document` (asked first)
+- [ ] 22. `update_company_playbook` (asked first)
+- [ ] 23. `list_company_members`
+- [ ] 24. `invite_member` (asked first)
+- [ ] 25. `remove_member` (asked first)
+
+**Reports**
+
+- [ ] 26. `start_sales_report`
+- [ ] 27. `get_report_status`
+- [ ] 28. `approve_report` (asked first)
+- [ ] 29. `generate_sales_report`
+
+**Widgets**
+
+- [ ] W1. Sales chart, in light and dark mode and in a narrow window
+- [ ] W2. Orders table, in light and dark mode and in a narrow window
+- [ ] W3. Order form, in light and dark mode and in a narrow window
+- [ ] W4. Report status, in light and dark mode and in a narrow window
+
+**People and companies**
+
+- [ ] R1. The rep sees the company's orders
+- [ ] R2. The rep can't change a setting
+- [ ] R3. No other company's sales
+
+## Claude Desktop
+
+The same account has the same connector, so there is nothing to connect again. Restart the app first, so it reads the newest tool list.
+
+Model: ________  Date: ________
+
+**Reading**
+
+- [ ] 1. `whoami`
+- [ ] 2. `list_my_companies`
+- [ ] 3. `get_sales_summary`
+- [ ] 4. `list_orders`
+- [ ] 5. `answer_business_question`
+- [ ] 6. `find_products`
+- [ ] 7. `search_sales_policy`
+- [ ] 8. `describe_schema`
+- [ ] 9. `compare_designs`
+- [ ] 10. `get_company_settings`
+
+**Orders**
+
+- [ ] 11. `open_order_form`
+- [ ] 12. `create_order` (asked first)
+- [ ] 13. `add_to_draft`
+- [ ] 14. `view_draft`
+- [ ] 15. `clear_draft` (asked first)
+- [ ] 16. `submit_draft` (asked first)
+- [ ] 17. `list_recent_events`
+
+**Company administration**
+
+- [ ] 18. `bulk_import_orders` (asked first)
+- [ ] 19. `get_import_status`
+- [ ] 20. `update_company_settings` (asked first)
+- [ ] 21. `add_policy_document` (asked first)
+- [ ] 22. `update_company_playbook` (asked first)
+- [ ] 23. `list_company_members`
+- [ ] 24. `invite_member` (asked first)
+- [ ] 25. `remove_member` (asked first)
+
+**Reports**
+
+- [ ] 26. `start_sales_report`
+- [ ] 27. `get_report_status`
+- [ ] 28. `approve_report` (asked first)
+- [ ] 29. `generate_sales_report`
+
+**Widgets**
+
+- [ ] W1. Sales chart, in light and dark mode and in a narrow window
+- [ ] W2. Orders table, in light and dark mode and in a narrow window
+- [ ] W3. Order form, in light and dark mode and in a narrow window
+- [ ] W4. Report status, in light and dark mode and in a narrow window
+
+**People and companies**
+
+- [ ] R1. The rep sees the company's orders
+- [ ] R2. The rep can't change a setting
+- [ ] R3. No other company's sales
+
+## ChatGPT
+
+In ChatGPT on the web, with the server added as a custom MCP server.
+
+Model: ________  Date: ________
+
+**Reading**
+
+- [ ] 1. `whoami`
+- [ ] 2. `list_my_companies`
+- [ ] 3. `get_sales_summary`
+- [ ] 4. `list_orders`
+- [ ] 5. `answer_business_question`
+- [ ] 6. `find_products`
+- [ ] 7. `search_sales_policy`
+- [ ] 8. `describe_schema`
+- [ ] 9. `compare_designs`
+- [ ] 10. `get_company_settings`
+
+**Orders**
+
+- [ ] 11. `open_order_form`
+- [ ] 12. `create_order` (asked first)
+- [ ] 13. `add_to_draft`
+- [ ] 14. `view_draft`
+- [ ] 15. `clear_draft` (asked first)
+- [ ] 16. `submit_draft` (asked first)
+- [ ] 17. `list_recent_events`
+
+**Company administration**
+
+- [ ] 18. `bulk_import_orders` (asked first)
+- [ ] 19. `get_import_status`
+- [ ] 20. `update_company_settings` (asked first)
+- [ ] 21. `add_policy_document` (asked first)
+- [ ] 22. `update_company_playbook` (asked first)
+- [ ] 23. `list_company_members`
+- [ ] 24. `invite_member` (asked first)
+- [ ] 25. `remove_member` (asked first)
+
+**Reports**
+
+- [ ] 26. `start_sales_report`
+- [ ] 27. `get_report_status`
+- [ ] 28. `approve_report` (asked first)
+- [ ] 29. `generate_sales_report`
+
+**Widgets**
+
+- [ ] W1. Sales chart, in light and dark mode and in a narrow window
+- [ ] W2. Orders table, in light and dark mode and in a narrow window
+- [ ] W3. Order form, in light and dark mode and in a narrow window
+- [ ] W4. Report status, in light and dark mode and in a narrow window
+
+**People and companies**
+
+- [ ] R1. The rep sees the company's orders
+- [ ] R2. The rep can't change a setting
+- [ ] R3. No other company's sales
+- [ ] R4. A removed member is refused at once
+
+## Production: the short check
+
+After each production deploy, in claude.ai and in ChatGPT. Use a test company on production, never a customer's. It reads only, apart from one report.
+
+- [ ] claude.ai: prompts 1, 3, 4, 11 (look at the form, and don't submit it) and 26
+- [ ] ChatGPT: the same five
+- [ ] All 4 widgets appear, and `whoami` shows the production test company
+- [ ] Screenshots of the production server saved in this folder as `claude.png` and `chatgpt.png`, with email addresses and anything private cropped out
+
+**When there is little time,** run what the release changed, in every app, and then this short check.
+
+## Problems and differences
+
+Write down each failure, and each thing that works but looks different between the apps. Don't change a prompt to make it pass: fix the server, deploy to staging, and run the prompt again in a new chat.
+
+| Date | App | # | What I saw | Problem or difference? | What we changed | Result after |
+| --- | --- | --- | --- | --- | --- | --- |
+| | | | | | | |

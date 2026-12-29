@@ -349,11 +349,13 @@ Every risk, its fix and the test that proves it. A risk counts as closed only wh
 
 Run these in your own terminal, in this folder. **Never paste a value into a chat.** Generate a random value with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. If a secret has leaked, replace it first and look into it afterwards: deleting the message or the commit isn't enough. Then read the audit log for that time.
 
+Staging and production have different values for all of these. `<name>` is the Worker, `learn-mcp-step-18-staging` or `learn-mcp-step-18`, and `<authDb id>` is that environment's ID in `environments.ts`. The commands below are production's: for staging, use `:staging` in place of `:step-18`, add `:staging` to `hyperdrive:update`, and use the file `.env.step-18-staging`.
+
 | Secret | Where it is | How to replace it | What happens |
 | --- | --- | --- | --- |
-| `BETTER_AUTH_SECRET` | Worker secret, `.dev.vars` | 1. `npx cf workers secrets update BETTER_AUTH_SECRET`. 2. Right after it, delete the signing keys: `npx cf d1 query 44f6dcbe-ec6a-4d40-b214-c70fe4c38844 --sql "DELETE FROM jwks"` | Browser sign-ins end, and access tokens stop working. Between 1 and 2 nobody can get a new token, because the old keys are encrypted with the old secret. Refresh tokens don't depend on it, so connected apps should get a new token by themselves |
+| `BETTER_AUTH_SECRET` | Worker secret, `.dev.vars` | 1. `npx cf workers secrets update BETTER_AUTH_SECRET --worker <name>`. 2. Right after it, delete the signing keys: `npx cf d1 query <authDb id> --sql "DELETE FROM jwks"` | Browser sign-ins end, and access tokens stop working. Between 1 and 2 nobody can get a new token, because the old keys are encrypted with the old secret. Refresh tokens don't depend on it, so connected apps should get a new token by themselves |
 | Token signing keys | D1, table `jwks`, encrypted with the secret above | Step 2 above, alone | Access tokens stop working, and new keys are made at the next sign-in or refresh |
-| `CONFIRMATION_SECRET` | Worker secret, `.dev.vars` | `npx cf workers secrets update CONFIRMATION_SECRET` | Confirmations of the last five minutes are refused, and the user is asked again |
+| `CONFIRMATION_SECRET` | Worker secret, `.dev.vars` | `npx cf workers secrets update CONFIRMATION_SECRET --worker <name>` | Confirmations of the last five minutes are refused, and the user is asked again |
 | Password of `stockroom_app` | Hyperdrive, `.env.step-18` | `npm run db:set-app-password:step-18`, then at once `npm run hyperdrive:update` | New database connections fail between the two commands |
 | The same, for local work | `.env` | `npm run db:set-app-password` | Restart `npm run dev` |
 | The owner's password (Neon) | `.env.step-18`, `.env.dev` | In Neon, choose the branch, then Roles, then Reset password. Put the new connection string in the file | The Worker isn't affected, because it never had this one. Other steps' branches keep their own |

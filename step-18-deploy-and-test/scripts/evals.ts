@@ -2,6 +2,7 @@
  * npm run evals            both parts
  * npm run evals -- choice  part 1 only
  * npm run evals -- live    part 2 only
+ * npm run evals:gate       both parts, as CI runs them before a release (below)
  *
  * Part 1, choice only: reads the tool definitions from the staging server's
  * tools/list, sends Claude each of the 30 prompts (evals/prompts.json) with
@@ -18,21 +19,32 @@
  *   STAGING_MCP_TOKEN   an access token with the scope sales:read only, from
  *                       the MCP Inspector's Quick OAuth Flow. It lasts an hour.
  * The results go to evals/results.md. EVAL_MODEL picks another model.
+ *
+ * The gate always asks the staging server in environments.ts, and signs in by
+ * itself (scripts/sign-in.ts) as the test user in EVAL_USER_EMAIL and
+ * EVAL_USER_PASSWORD. It fails when the pass rate is below the baseline in
+ * evals/tool-choice-baseline.json, or when there is nothing to compare with.
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
+import { deployedEnvironment } from "../environments.ts";
+import { drops, type Score, type Scores } from "../src/evals/pass-rate.ts";
 import { judge, type Call, type EvalPrompt, type Verdict } from "../src/evals/tool-choice.ts";
+import { signInAsTestUser } from "./sign-in.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const model = process.env.EVAL_MODEL ?? "claude-opus-5-6";
-const part = process.argv[2] ?? "both";
+const gate = process.argv.includes("--gate");
+const part = gate ? "both" : (process.argv[2] ?? "both");
 if (!["both", "choice", "live"].includes(part)) stop(`Unknown part "${part}". Use choice, live, or nothing for both.`);
 
-const [apiKey, url, token] = ["ANTHROPIC_API_KEY", "STAGING_MCP_URL", "STAGING_MCP_TOKEN"].map(
-  (name) => process.env[name] || stop(`${name} is not set in .dev.vars (see the top of scripts/evals.ts). Without API credits, do the manual pass: evals/manual-pass.md.`),
-) as [string, string, string];
+const need = (name: string) => process.env[name] || stop(`${name} is not set (see the top of scripts/evals.ts). Without API credits, do the manual pass: evals/manual-pass.md.`);
+const apiKey = need("ANTHROPIC_API_KEY");
+const staging = deployedEnvironment("staging").url;
+const url = gate ? `${staging}/mcp` : need("STAGING_MCP_URL");
+const token = gate ? await signInAsTestUser(staging, { email: need("EVAL_USER_EMAIL"), password: need("EVAL_USER_PASSWORD") }) : need("STAGING_MCP_TOKEN");
 
 // The second lock on part 2: even a tool wrongly marked read-only can't write with this token.
 const extra = scopesOf(token).filter((s) => ["sales:write", "company:admin", "events:subscribe"].includes(s));
@@ -52,11 +64,12 @@ interface Row extends Verdict {
 }
 const sections: string[] = [];
 let failed = 0;
+const scores: Scores = { model, choice: null, live: null };
 
 if (part !== "live") {
   const definitions: Anthropic.Tool[] = tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }));
   // The same tools and system text come first in every request, so they are cached after the first one.
-  report("Part 1: which tool does the model choose?", await inTurn(prompts, async (p) => {
+  scores.choice = report("Part 1: which tool does the model choose?", await inTurn(prompts, async (p) => {
     const message = await client.messages.create({
       model,
       max_tokens: 16_000,
@@ -72,7 +85,7 @@ if (part !== "live") {
 }
 
 if (part !== "choice") {
-  report("Part 2: read-only prompts, really run through the MCP connector", await inTurn(prompts.filter((p) => p.live), async (p) => {
+  scores.live = report("Part 2: read-only prompts, really run through the MCP connector", await inTurn(prompts.filter((p) => p.live), async (p) => {
     const message = await client.beta.messages.create({
       model,
       max_tokens: 16_000,
@@ -108,7 +121,13 @@ await writeFile(
   `# Tool-choice eval: results\n\nWritten by \`npm run evals\` on ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC, with \`${model}\` and ${tools.length} tools. It used ${usage}.\n\n${sections.join("\n")}`,
 );
 console.log(`\nUsed ${usage}.\nThe table is in evals/results.md.`);
-if (failed) process.exitCode = 1;
+if (gate) {
+  const baseline = JSON.parse(await readFile(join(root, "evals", "tool-choice-baseline.json"), "utf8")) as Scores;
+  const reasons = drops(baseline, scores);
+  console.log(`\nThis run's scores: ${JSON.stringify(scores)}`);
+  console.log(reasons.length ? `RELEASE BLOCKED:\n${reasons.map((r) => `  - ${r}`).join("\n")}` : "The pass rate hasn't dropped, so the release may go on.");
+  if (reasons.length) process.exitCode = 1;
+} else if (failed) process.exitCode = 1;
 
 /** One at a time: the first request fills the cache for the rest, and the server's rate limit is per user. */
 async function inTurn(list: EvalPrompt[], ask: (p: EvalPrompt) => Promise<Omit<Row, "prompt">>): Promise<Row[]> {
@@ -121,7 +140,7 @@ async function inTurn(list: EvalPrompt[], ask: (p: EvalPrompt) => Promise<Omit<R
   return rows;
 }
 
-function report(title: string, rows: Row[]): void {
+function report(title: string, rows: Row[]): Score {
   const passed = rows.filter((r) => r.pass).length;
   failed += rows.length - passed;
   // A | or a line break would break the table.
@@ -133,6 +152,7 @@ function report(title: string, rows: Row[]): void {
     ...rows.map((r) => `| ${r.prompt.id} | ${cell(r.prompt.prompt)} | ${r.prompt.expect.tool ?? "no tool"} | ${cell(r.calls.map(call).join("; ") || "no tool")} | ${r.pass ? "pass" : `**fail**: ${cell(r.why)}`} |`),
     "",
   );
+  return { passed, of: rows.length };
 }
 
 /** A turn that was refused or cut off says nothing about the tools, so it can't pass. */

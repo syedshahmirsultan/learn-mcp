@@ -1,6 +1,6 @@
 # Production plan: Stockroom sales server (step 18)
 
-**Status: draft of 29 December 2026, waiting for the owner's approval.** Nothing below is built until it is approved. If the work later has to leave this plan, the plan is changed and approved again first.
+**Status: approved by the owner on 29 December 2026.** No domain was named, so production starts on its `workers.dev` address. If the work later has to leave this plan, the plan is changed and approved again first.
 
 ## In short
 
@@ -114,10 +114,25 @@ Steps 19 and 20 need one more each of D1, Hyperdrive and Neon, which brings all 
 | 9 | Load demo sales into staging. Check sign-in, one import, one report, one event and the cross-tenant cases | Claude and you |
 | 10 | First production deploy, with its secrets | You, after step 9 passes |
 
-CI/CD, the client test plan and the release checklist follow in instructions 4 to 6. Two things to know now:
+The client test plan and the release checklist follow in instructions 5 and 6. Two things to know now:
 
-- **The eval gate** in instruction 4 needs paid Claude API credits, which you don't have. We decide on a replacement then, such as a manual pass on staging before you approve.
-- **Production approval** will be a GitHub environment that waits for you.
+- **The eval gate** needs paid Claude API credits. Until there are some, and a baseline is saved in `evals/tool-choice-baseline.json`, CI stops before production.
+- **Production approval** is a GitHub environment that waits for you. CI refuses to go on if that rule is missing.
+
+## Setting up the CI/CD pipeline (instruction 4)
+
+The workflow is `.github/workflows/step-18-checks.yml`. Do these once, in this order. Type every secret value on the site itself, never in a chat.
+
+1. **First deploys by hand,** staging and then production (steps 8 to 10 above). CI can't do these, because a new Worker needs its own two secrets with its first version, and CI's tokens can't create Workers.
+2. **The eval user.** On staging, sign up one user for CI only, with an email address you don't use elsewhere and a long random password. The user must belong to exactly one company, with the demo sales loaded and embedded: the evals ask about those.
+3. **Two Cloudflare tokens,** one for each Worker: the role **Workers Editor** on `learn-mcp-step-18-staging` only, and on `learn-mcp-step-18` only. Cloudflare says that a deploy with bindings needs nothing more. If the first run is refused at the queues, add **Queues Edit**.
+4. **GitHub, Settings > Environments.** Make `staging` and `production`, and limit both to the branch `main`.
+   - `staging`: `CLOUDFLARE_API_TOKEN`, `ANTHROPIC_API_KEY`, `EVAL_USER_EMAIL`, `EVAL_USER_PASSWORD`
+   - `production`: its own `CLOUDFLARE_API_TOKEN`, and yourself under **Required reviewers**. Leave "Prevent self-review" off, or you can't approve your own merge.
+   - `NEON_API_KEY` and `NEON_PROJECT_ID` are repository secrets, as in step 17.
+5. **The baseline.** The first run on `main` deploys to staging, runs the evals and stops, because there is nothing to compare with. Read the table on the run's page. If you accept the scores, copy them into `evals/tool-choice-baseline.json`, commit and merge.
+
+**For every release:** run new migrations on staging before the merge, and on production before you approve. CI doesn't run them, because it has no owner's connection string.
 
 ## How we will know that it works
 

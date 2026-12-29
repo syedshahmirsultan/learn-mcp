@@ -3,7 +3,7 @@
 BETTER_AUTH_SECRET=replace-with-a-random-32-byte-secret
 # The key that seals confirmations (src/confirm). Another random value, not the one above.
 CONFIRMATION_SECRET=replace-with-another-random-32-byte-secret
-# Local origin of `npm run dev`. Production uses the value in cloudflare.config.ts.
+# Local origin of `npm run dev`. Staging and production use the ones in environments.ts.
 BETTER_AUTH_URL=http://localhost:8787
 # The business database (Neon) is NOT set here. The Worker reaches it through
 # the HYPERDRIVE binding, and npm run dev gets the dev branch's connection
@@ -14,6 +14,6 @@ BETTER_AUTH_URL=http://localhost:8787
 # Only for `npm run evals` (scripts/evals.ts), never for the Worker. Optional: without
 # API credits, do the manual pass in evals/manual-pass.md instead.
 # ANTHROPIC_API_KEY=
-# STAGING_MCP_URL=https://learn-mcp-step-18.<your-subdomain>.workers.dev/mcp
+# STAGING_MCP_URL=https://learn-mcp-step-18-staging.<your-subdomain>.workers.dev/mcp
 # An access token that allows sales:read only. It lasts an hour.
 # STAGING_MCP_TOKEN=

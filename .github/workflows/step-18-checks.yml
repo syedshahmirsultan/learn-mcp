@@ -1,0 +1,203 @@
+# Step 18: from a push to production.
+#
+#   every push       architecture, secrets, types, tests, then one build for
+#                    staging and one for production
+#   push to main     (a merge) the staging build goes to staging, and the evals
+#                    run against it. A lower pass rate stops the release here.
+#   your approval    the production build, made in the same run, goes to production
+#
+# A build holds its environment's names and IDs, so staging and production each
+# get their own, from the same commit. Nothing is built again after the checks:
+# `cf deploy --prebuilt` deploys exactly the build that was kept.
+#
+# Database migrations are NOT run here, because CI has no owner's connection
+# string. Run them by hand: staging before you merge, production before you
+# approve. So every migration must also work with the version before it.
+#
+# Secrets (GitHub: Settings > Secrets and variables > Actions, and Settings >
+# Environments). Each step gets only the ones it uses:
+#   repository               NEON_API_KEY, NEON_PROJECT_ID (as in .env.test)
+#   environment "staging"    CLOUDFLARE_API_TOKEN (for the staging Worker only),
+#                            ANTHROPIC_API_KEY, EVAL_USER_EMAIL, EVAL_USER_PASSWORD
+#   environment "production" CLOUDFLARE_API_TOKEN (for the production Worker
+#                            only), and you as the required reviewer
+# Limit both environments to the branch main.
+name: step-18 CI/CD
+
+on: push
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: step-18-deploy-and-test
+
+env:
+  CF_SEND_TELEMETRY: "false"
+
+jobs:
+  architecture:
+    name: Architecture and secrets checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/check-architecture.sh
+      - run: bash scripts/check-secrets.sh
+
+  types-and-widgets:
+    name: Typecheck and widget tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:widgets
+
+  server:
+    name: Server tests (${{ matrix.half }} of 2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Pushes to one branch wait for each other here. A run isn't cancelled
+    # halfway, because it would leave its Neon test branch behind. The limit is
+    # on this job, not on the workflow: a release that waits for approval would
+    # otherwise hold up every later push.
+    concurrency:
+      group: step-18-tests-${{ github.ref }}-${{ matrix.half }}
+      cancel-in-progress: false
+    strategy:
+      # One half failing doesn't hide what the other half would have found.
+      fail-fast: false
+      matrix:
+        half: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - run: npm run build:widgets
+      - run: npx vitest run --shard=${{ matrix.half }}/2
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
+
+  build:
+    name: Build for ${{ matrix.environment }}
+    # Only a commit that passed every check gets a build that could be deployed.
+    needs: [architecture, types-and-widgets, server]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        environment: [staging, production]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - run: npm run build:${{ matrix.environment }}
+      # Checks the finished build without uploading it. Needs no login.
+      - run: npm run deploy:prebuilt:${{ matrix.environment }} -- --dry-run
+      - uses: actions/upload-artifact@v7
+        with:
+          name: build-${{ matrix.environment }}-${{ github.sha }}
+          path: step-18-deploy-and-test/.cloudflare/output
+          # The folder's name starts with a dot, so it counts as hidden.
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+  staging:
+    name: Deploy to staging and run the evals
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: staging
+    permissions:
+      contents: read
+      actions: read # to see whether production asks for approval
+    # One release at a time, from the deploy to the end of the evals: otherwise
+    # the evals could measure another commit's server.
+    concurrency:
+      group: step-18-staging
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: build-staging-${{ github.sha }}
+          path: step-18-deploy-and-test/.cloudflare/output
+      - name: Deploy the kept build to staging
+        run: npm run deploy:prebuilt:staging
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Run the evals, and stop if the pass rate dropped
+        run: npm run evals:gate
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          EVAL_USER_EMAIL: ${{ secrets.EVAL_USER_EMAIL }}
+          EVAL_USER_PASSWORD: ${{ secrets.EVAL_USER_PASSWORD }}
+      # Read this table before you approve. It is on the run's page.
+      - name: Show the results
+        if: always()
+        run: if [ -f evals/results.md ]; then cat evals/results.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Make sure that production waits for approval
+        run: node scripts/check-approval.ts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  production:
+    name: Deploy to production
+    # Runs only after staging and its evals passed, and after a reviewer of the
+    # environment "production" approved this run.
+    needs: staging
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+      # An approval can come days later. Approving an old run would put old code
+      # back, so only the newest commit on main may go out. To go back to an
+      # older version on purpose, use a rollback, not this job.
+      - name: Refuse a commit that is no longer the newest on main
+        run: |
+          newest=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$newest" != "$GITHUB_SHA" ]; then
+            echo "::error::main has moved on to $newest. Approve that commit's run instead."
+            exit 1
+          fi
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: build-production-${{ github.sha }}
+          path: step-18-deploy-and-test/.cloudflare/output
+      - name: Deploy the kept build to production
+        run: npm run deploy:prebuilt:production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

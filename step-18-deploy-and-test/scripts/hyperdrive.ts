@@ -3,17 +3,17 @@
  * the request holds the connector role's password
  * (docs/cloudflare-cli-with-your-agent.md, "Hyperdrive: the command you run").
  *
- * npm run hyperdrive:create -- <BINDING>  -> creates the Hyperdrive config for one tenant database
- *   (HYPERDRIVE = the shared database, learn-mcp-step-18; HYPERDRIVE_ENTERPRISE_1
- *   = the dedicated one, learn-mcp-step-18-enterprise-1). Give Claude only the
- *   id it prints, for that binding in cloudflare.config.ts.
- * npm run hyperdrive:update               -> gives EVERY config in cloudflare.config.ts the
- *   connector's current password (run it after db:set-app-password----).
+ * npm run hyperdrive:create:staging -- <BINDING>  -> creates staging's Hyperdrive config for one tenant database
+ *   (HYPERDRIVE = the shared database; HYPERDRIVE_ENTERPRISE_1 = the dedicated
+ *   one). Give Claude only the id it prints, for environments.ts.
+ * npm run hyperdrive:update:staging               -> gives EVERY staging config in environments.ts the
+ *   connector's current password (run it after db:set-app-password:staging).
+ * npm run hyperdrive:create and hyperdrive:update do the same for production.
  *
- * Both read APP_DATABASE_URL from .env.step-18 (written by
- * db:set-app-password:----): the step-18 branch's DIRECT (no -pooler)
- * connection string as the connector role stockroom_app. Roles belong to a
- * Neon branch, not to one database, so the same role and password reach
+ * They read APP_DATABASE_URL from .env.step-18-staging or .env.step-18 (written
+ * by db:set-app-password:staging or :step-18): that branch's DIRECT (no
+ * -pooler) connection string as the connector role stockroom_app. Roles belong
+ * to a Neon branch, not to one database, so the same role and password reach
  * every tenant database on the branch; only the database name differs.
  *
  * This script builds the request body in memory and hands it to `cf hyperdrive
@@ -28,17 +28,18 @@
  * (book lesson 19.9).
  */
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { deployedEnvironment } from "../environments.ts";
 import { ALL, SHARED, type TenantDatabase } from "./tenant-databases.ts";
 
-const [action, bindingArg] = process.argv.slice(2);
+const [action, environmentArg, bindingArg] = process.argv.slice(2);
 const url = process.env.APP_DATABASE_URL;
 if ((action !== "create" && action !== "update") || !url || (action === "create" && !bindingArg)) {
   console.error(
-    "Usage: npm run hyperdrive:create -- <BINDING> | npm run hyperdrive:update (needs APP_DATABASE_URL in .env.step-18)",
+    "Usage: npm run hyperdrive:create[:staging] -- <BINDING> | npm run hyperdrive:update[:staging] (needs APP_DATABASE_URL, see .env.example)",
   );
   process.exit(1);
 }
+const environment = deployedEnvironment(environmentArg);
 const origin = new URL(url);
 if (origin.hostname.includes("-pooler")) {
   console.error("APP_DATABASE_URL must be the DIRECT string (no -pooler); Hyperdrive pools connections itself.");
@@ -48,7 +49,7 @@ if (origin.hostname.includes("-pooler")) {
 /** The request body for one tenant database: same host, role and password, its own database name. */
 function body(db: TenantDatabase): string {
   return JSON.stringify({
-    name: db.hyperdriveName,
+    name: environment.worker + db.hyperdriveSuffix,
     origin: {
       scheme: "postgres",
       host: origin.hostname,
@@ -61,9 +62,11 @@ function body(db: TenantDatabase): string {
   });
 }
 
-const config = readFileSync("cloudflare.config.ts", "utf8");
-const idOf = (binding: string) =>
-  new RegExp(String.raw`${binding}:\s*bindings\.hyperdrive\(\{\s*id:\s*"([0-9a-f]{32})"`).exec(config)?.[1];
+/** The config's id, or undefined while environments.ts still has zeros there. */
+const idOf = (binding: string): string | undefined => {
+  const id = environment.hyperdrive[binding as keyof typeof environment.hyperdrive];
+  return id && !/^0+$/.test(id) ? id : undefined;
+};
 
 if (action === "create") {
   const db = ALL.find((d) => d.binding === bindingArg);
@@ -76,12 +79,12 @@ if (action === "create") {
   for (const db of ALL) {
     const id = idOf(db.binding);
     if (!id && db !== SHARED) {
-      // Step 18 is configured without the dedicated binding (see cloudflare.config.ts).
-      console.log(`Skipped ${db.binding}: cloudflare.config.ts has no binding for it.`);
+      // Step 18 is deployed without the dedicated binding (see cloudflare.config.ts).
+      console.log(`Skipped ${db.binding}: environments.ts has no id for it.`);
       continue;
     }
     if (!id) {
-      console.error(`No ${db.binding} binding with an id in cloudflare.config.ts. Run "npm run hyperdrive:create -- ${db.binding}" first.`);
+      console.error(`environments.ts has no ${db.binding} id for ${environment.worker}. Create the config first (hyperdrive:create).`);
       process.exit(1);
     }
     run(["hyperdrive", "edit", id, "--body", body(db)]);

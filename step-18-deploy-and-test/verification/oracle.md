@@ -48,7 +48,7 @@ Dates include both the first and the last day.
 - An order can have several rows, so count order numbers, not rows.
 - Case 13, over MCP: no tool takes a company as input, so the script sends Company A's ID along and expects a refusal. In the browser, Company B's 2025 chart looks the same as Company A's, because both hold the same demo sales. Cases 11 and 12 are the ones that would show a leak.
 - Case 10 (not kept): Ayesha Khan moved city during 2025. I decide which city her earlier orders count for, and write it down here.
-- With SQL on the `step-18` branch, filter by my company's ID, because the branch holds other companies too.
+- With SQL on the `step-18-staging` branch (or `step-18` for production), filter by my company's ID, because the branch holds other companies too.
 
 ## The browser driver (I decide)
 

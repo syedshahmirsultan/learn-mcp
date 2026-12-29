@@ -1,6 +1,6 @@
 # Where to look when something breaks
 
-Four places, from quickest to deepest. All of them are for `learn-mcp-step-18`.
+Four places, from quickest to deepest. All of them are for production, `learn-mcp-step-18`. For staging, use `learn-mcp-step-18-staging`: it has its own logs and traces.
 
 | Place | Answers | How to open it |
 | --- | --- | --- |

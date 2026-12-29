@@ -1,0 +1,26 @@
+# Changelog
+
+What changed for the people who use the server, newest first. One entry for each release to production. The version is the one in `package.json`.
+
+**Which number goes up:** the first, when a connected app or a person must do something (a tool or an input is removed or renamed, or everybody must sign in again). The second, for a new tool, widget or setting. The third, for a fix.
+
+## 1.0.0 (not released yet)
+
+The first release for customers.
+
+**For users**
+
+- The 29 tools and 4 widgets of step 17, unchanged: sales, orders, imports, reports, policies and company administration.
+- A new address, `learn-mcp-step-18`, so everybody signs in and connects once.
+
+**Behind the scenes**
+
+- Separate development, staging and production, each with its own databases, queues and secrets.
+- Every push is tested. A release goes to staging first, and to production only after approval.
+
+**Database migrations:** none new since step 17 (21 in all).
+
+**Known problems**
+
+- The Total column of the orders table is cut off when the table scrolls. The numbers are right.
+- The orders table says "1 matching orders" when there is one.
