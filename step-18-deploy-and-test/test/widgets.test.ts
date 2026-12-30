@@ -20,8 +20,10 @@ describe("widget build", () => {
     }
   });
 
-  it("gives each widget a ui:// address", () => {
-    expect(widgetUri("orders-table")).toBe("ui://stockroom/orders-table.html");
+  it("gives each widget an address of its own, with a fingerprint of its HTML", () => {
+    // Apps keep a copy by address, so the address must change when the HTML does.
+    for (const name of names) expect(widgetUri(name)).toMatch(new RegExp(`^ui://stockroom/${name}\\.[0-9a-f]{8}\\.html$`));
+    expect(new Set(names.map((name) => widgetUri(name).split(".").at(-2))).size).toBe(names.length);
   });
 });
 
@@ -55,6 +57,15 @@ describe("tools link to their widgets (MCP Apps)", () => {
       expect(content.mimeType).toBe("text/html;profile=mcp-app");
       expect(content.text).toBe(widgetHtml(name));
     }
+  });
+
+  it("answers an earlier address with today's widget, and an unknown one with an error", async () => {
+    for (const uri of ["ui://stockroom/order-form.html", "ui://stockroom/order-form.00000000.html"]) {
+      const read = await rpc(3, "resources/read", { uri }, uri);
+      expect(read.result.contents[0], uri).toMatchObject({ uri, mimeType: "text/html;profile=mcp-app", text: widgetHtml("order-form") });
+    }
+    const unknown = "ui://stockroom/nothing.html";
+    expect((await rpc(4, "resources/read", { uri: unknown }, unknown)).result).toBeUndefined();
   });
 });
 

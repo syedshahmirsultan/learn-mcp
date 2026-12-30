@@ -13,7 +13,7 @@ It covers all 29 tools and all 4 widgets in claude.ai, Claude Desktop and ChatGP
 - [x] The company has its first settings. Ask: "Set our currency to PKR, our financial year to start in July, and count orders from 50,000 as large." A new company has none, and prompt 20 needs them
 - [ ] The connector is added in claude.ai and in ChatGPT, signed in as the test manager. A new connection may only read. When the app says that it needs more permission, use its own button and allow it: disconnecting and connecting again starts from reading only
 - [ ] No other Stockroom connector is switched on in the chat. Several steps have the same tools, and the app could call the wrong server
-- [x] The commit and the date are filled in here: claude.ai mostly on commit `300c2a1`, then the fixes and the other apps on `b6b6437`, date 30 December 2026
+- [x] The commit and the date are filled in here: claude.ai mostly on commit `300c2a1`, then the fixes and the other apps on `b6b6437` and `6d93b0d`, date 30 December 2026
 
 ## How to run it
 
@@ -160,14 +160,16 @@ Model: ________  Date: 30 December 2026
 
 The same account has the same connector, so there is nothing to connect again. Restart the app first, so it reads the newest tool list.
 
-Model: ________  Date: ________
+**A shorter check, agreed with the owner on 30 December 2026.** This app uses the same account, connector and server as claude.ai, where the full plan was run. So only the four widgets and one confirmation are checked here: 3, 4, 11 with W3, 25 and 29. The other prompts were **not run** in Claude Desktop, and their boxes stay empty.
+
+Date: 30 December 2026
 
 **Reading**
 
 - [ ] 1. `whoami`
 - [ ] 2. `list_my_companies`
-- [ ] 3. `get_sales_summary`
-- [ ] 4. `list_orders`
+- [x] 3. `get_sales_summary`
+- [x] 4. `list_orders`
 - [ ] 5. `answer_business_question`
 - [ ] 6. `find_products`
 - [ ] 7. `search_sales_policy`
@@ -177,7 +179,7 @@ Model: ________  Date: ________
 
 **Orders**
 
-- [ ] 11. `open_order_form`
+- [x] 11. `open_order_form`
 - [ ] 12. `create_order` (asked first)
 - [ ] 13. `add_to_draft`
 - [ ] 14. `view_draft`
@@ -201,7 +203,7 @@ Model: ________  Date: ________
 - [ ] 26. `start_sales_report`
 - [ ] 27. `get_report_status`
 - [ ] 28. `approve_report` (asked first)
-- [ ] 29. `generate_sales_report`
+- [x] 29. `generate_sales_report`
 
 **Widgets**
 
@@ -296,5 +298,5 @@ Write down each failure, and each thing that works but looks different between t
 | --- | --- | --- | --- | --- | --- | --- |
 | 30 December 2026 | claude.ai | Setup | The first two tries to save the settings were refused: the connection did not have the `company:admin` permission | Setup, not a fault: the server refused as it should | Allowed the permission when the app asked for it | Asked first, then saved |
 | 30 December 2026 | claude.ai | 11, W3 | The form opened, but **Create order** was refused with "Insufficient scope: required ...". The connection had no `sales:write` permission, and the form can't ask for it or say what to do | **Problem.** Nothing was saved, but a new user gets stuck here | Nothing yet. The permission was given through prompt 12 first | The form then saved SO-1121, after asking. The form now needs `sales:write` to open. Tested on a new connection with staging version `5fa6e931`: claude.ai asked for the permission first, then the form opened, and **Create order** asked before saving |
-| 30 December 2026 | Claude Desktop | 3, W3 | The product list in the order form didn't open. In claude.ai the order could be filled in | **Problem.** The field was a text box with suggestions, and the app doesn't show those | The field is now a normal drop-down, like the customer's | **To be tested again** on the next staging deploy |
+| 30 December 2026 | Claude Desktop | 3, W3 | The product list in the order form didn't open. In claude.ai the order could be filled in | **Problem.** The field was a text box with suggestions, and the app doesn't show those | The field is now a normal drop-down, like the customer's | **The new list works** on commit `6d93b0d` (08:20 UTC), and the order asked before saving. The final yes is still to be given. After the deploy, the app first showed its saved copy of the old form, until it was fully quit |
 | | | | | | | |

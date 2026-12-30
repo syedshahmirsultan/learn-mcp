@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { widgetUri } from "../src/widgets/resources";
 import { rpc } from "./rpc";
 
 // The sales schema as a resource, over the modern (2026-07-28) protocol.
@@ -10,10 +11,10 @@ describe("sales://schema resource", () => {
     // skill's SKILL.md (test/skills.test.ts covers those).
     expect(listed.result.resources).toEqual([
       expect.objectContaining({ uri: "sales://schema", mimeType: "text/markdown" }),
-      expect.objectContaining({ uri: "ui://stockroom/orders-table.html", mimeType: "text/html;profile=mcp-app" }),
-      expect.objectContaining({ uri: "ui://stockroom/sales-chart.html", mimeType: "text/html;profile=mcp-app" }),
-      expect.objectContaining({ uri: "ui://stockroom/order-form.html", mimeType: "text/html;profile=mcp-app" }),
-      expect.objectContaining({ uri: "ui://stockroom/task-status.html", mimeType: "text/html;profile=mcp-app" }),
+      expect.objectContaining({ uri: widgetUri("orders-table"), mimeType: "text/html;profile=mcp-app" }),
+      expect.objectContaining({ uri: widgetUri("sales-chart"), mimeType: "text/html;profile=mcp-app" }),
+      expect.objectContaining({ uri: widgetUri("order-form"), mimeType: "text/html;profile=mcp-app" }),
+      expect.objectContaining({ uri: widgetUri("task-status"), mimeType: "text/html;profile=mcp-app" }),
       expect.objectContaining({ uri: "skill://stockroom/monthly-sales-review/SKILL.md", mimeType: "text/markdown" }),
       expect.objectContaining({ uri: "skill://stockroom/sales-event-follow-up/SKILL.md", mimeType: "text/markdown" }),
     ]);

@@ -4,7 +4,7 @@
  * Builds every widget folder (widgets/<name>/index.html) into
  * dist/widgets/<name>.html, one self-contained file each. The Worker bundles
  * those files as strings (src/widgets/resources.ts) and serves them as
- * ui://stockroom/<name>.html resources. dev, build, deploy and test run this
+ * ui://stockroom/<name>.<fingerprint>.html resources. dev, build, deploy and test run this
  * first, so the server never ships a stale or missing widget.
  */
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";

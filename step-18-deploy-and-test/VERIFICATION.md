@@ -20,6 +20,7 @@ Step 17's results don't count here. They are about another commit and another se
 - **The order form couldn't save on a new connection** (test plan, prompt 11). The connection could only read, and a form can't ask for more. Opening the form now needs `sales:write`, so the app asks first. Tested again on staging: it asked for the permission, and then the form opened.
 - **The orders table cut off its Total column,** and said "1 matching orders". Both are fixed in `b6b6437`, with a new widget test for the second.
 - **The product list in the order form didn't open in Claude Desktop.** It was a text box with suggestions, which that app doesn't show. It is now a normal drop-down, with two new widget tests. This makes one more release commit, so the checks above must be repeated for it.
+- **After the deploy, Claude Desktop still showed the old form,** because it keeps a copy by address and the address never changed. Each widget's address now holds a fingerprint of its content, and the earlier addresses still answer, with today's widget. Two tests cover this. That a new address really makes the app load the form again is still to be seen on staging.
 
 ## What this does not prove
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import set from "../evals/prompts.json";
 import { judge, type EvalPrompt } from "../src/evals/tool-choice";
+import { widgetUri } from "../src/widgets/resources";
 import { rpc } from "./rpc";
 
 const prompts = set.prompts as EvalPrompt[];
@@ -50,7 +51,7 @@ describe("evals/prompts.json", () => {
       for (const name of [p.expect.tool, p.then, ...(p.alsoFine ?? [])]) if (name) expect(byName.has(name), `prompt ${p.id}: ${name}`).toBe(true);
       const tool = p.expect.tool ? byName.get(p.expect.tool)! : undefined;
       expect(Object.keys(tool?.inputSchema.properties ?? {}), `prompt ${p.id}`).toEqual(expect.arrayContaining(Object.keys(p.expect.args ?? {})));
-      expect(tool?._meta?.ui?.resourceUri ?? null, `prompt ${p.id}: widget`).toBe(p.widget && `ui://stockroom/${p.widget}.html`);
+      expect(tool?._meta?.ui?.resourceUri ?? null, `prompt ${p.id}: widget`).toBe(p.widget && widgetUri(p.widget));
       // The connector really runs these, so they must not change anything.
       if (p.live) expect(tool?.annotations?.readOnlyHint, `prompt ${p.id}`).toBe(true);
       const changes = [p.expect.tool, p.then].some((name) => name && !byName.get(name)!.annotations?.readOnlyHint);
