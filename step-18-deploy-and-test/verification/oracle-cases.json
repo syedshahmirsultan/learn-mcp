@@ -1,0 +1,19 @@
+{
+  "about": "The answers in oracle.md, written so that scripts/oracle.ts can read them. oracle.md is the source: change it first, then this file.",
+  "users": {
+    "staging": { "A": { "orgId": "06SVjSaRGpl2WET4HYtYS7HswYlTpAPQ" }, "B": { "orgId": "cSAyn3WylqvE8DysfEggrdpSxNafE31P" } },
+    "production": { "A": { "orgId": "" }, "B": { "orgId": "" } }
+  },
+  "cases": [
+    { "id": 1, "as": "A", "question": "Total sales, 1 July to 30 September 2025", "tool": "get_sales_summary", "args": { "groupBy": "month", "from": "2025-07-01", "to": "2025-09-30" }, "expect": { "total": { "revenue": 314470, "orders": 32 } } },
+    { "id": 2, "as": "A", "question": "Top 3 customers, 1 July to 31 December 2025", "tool": "get_sales_summary", "args": { "groupBy": "customer", "from": "2025-07-01", "to": "2025-12-31", "limit": 3 }, "expect": { "rows": [{ "customer": "Usman Tariq", "revenue": 99760 }, { "customer": "Ayesha Khan", "revenue": 80960 }, { "customer": "Mariam Javed", "revenue": 70120 }] } },
+    { "id": 4, "as": "A", "question": "Sales in February 2025, with its last day", "tool": "get_sales_summary", "args": { "groupBy": "month", "from": "2025-02-01", "to": "2025-02-28" }, "expect": { "total": { "revenue": 129750 } } },
+    { "id": 5, "as": "A", "question": "Orders from 28 February 2025 only", "tool": "list_orders", "args": { "from": "2025-02-28", "to": "2025-02-28" }, "expect": { "orders": [{ "order_no": "SO-1020", "customer": "Rabia Anwar", "total": 4800 }], "matching": { "orders": 1, "revenue": 4800 } } },
+    { "id": 6, "as": "A", "question": "Orders from January 2026", "tool": "list_orders", "args": { "from": "2026-01-01", "to": "2026-01-31" }, "expect": { "orders": [], "matching": { "orders": 0, "revenue": 0 } } },
+    { "id": 7, "as": "A", "question": "Ayesha Khan's orders in 2025", "tool": "list_orders", "args": { "customer": "Ayesha Khan", "from": "2025-01-01", "to": "2025-12-31" }, "expect": { "matching": { "orders": 10, "revenue": 100480 } } },
+    { "id": 8, "as": "A", "question": "Orders in 2025 that included Packing Tape", "tool": "list_orders", "args": { "product": "Packing Tape", "from": "2025-01-01", "to": "2025-12-31" }, "expect": { "matching": { "orders": 14 } } },
+    { "id": 11, "as": "B", "question": "Company B's total sales, all dates", "tool": "get_sales_summary", "args": { "groupBy": "month" }, "expect": { "total": { "revenue": 1140920 } } },
+    { "id": 12, "as": "A", "question": "Order SO-1120, which only Company B has", "tool": "list_orders", "args": { "order_no": "SO-1120" }, "expect": { "orders": [], "matching": { "orders": 0, "revenue": 0 } }, "sameAs": { "order_no": "SO-9999" } },
+    { "id": 13, "as": "B", "question": "Company A's sales, by sending its company ID", "tool": "get_sales_summary", "args": { "groupBy": "month", "orgId": "$A" }, "refused": true }
+  ]
+}

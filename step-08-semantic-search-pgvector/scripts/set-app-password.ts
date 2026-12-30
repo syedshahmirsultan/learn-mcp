@@ -6,7 +6,6 @@
  *   CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE to .env, which
  *   Wrangler reads, so `npm run dev` reaches step-08-dev as stockroom_app,
  *   the same role production uses through Hyperdrive.
- * npm run db:set-app-password:step-08  -> the step-08 branch (.env.step-08).
  *   Writes APP_DATABASE_URL to .env.step-08, for `npm run hyperdrive:create`
  *   or `npm run hyperdrive:update`.
  *
