@@ -17,9 +17,9 @@ const RESOURCE = `${BASE}/mcp`;
 const TOOLS: Record<Scope, string[]> = {
   "sales:read": [
     "whoami", "describe_schema", "answer_business_question", "compare_designs", "list_orders", "get_sales_summary", "list_recent_events", "get_import_status",
-    "get_report_status", "view_draft", "list_my_companies", "get_company_settings", "search_sales_policy", "find_products", "open_order_form",
+    "get_report_status", "view_draft", "list_my_companies", "get_company_settings", "search_sales_policy", "find_products",
   ],
-  "sales:write": ["create_order", "add_to_draft", "clear_draft", "submit_draft", "start_sales_report", "generate_sales_report"],
+  "sales:write": ["open_order_form", "create_order", "add_to_draft", "clear_draft", "submit_draft", "start_sales_report", "generate_sales_report"],
   "events:subscribe": [],
   "company:admin": [
     "list_company_members", "invite_member", "remove_member", "update_company_settings", "update_company_playbook", "add_policy_document", "bulk_import_orders", "approve_report",

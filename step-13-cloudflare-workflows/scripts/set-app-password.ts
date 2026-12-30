@@ -6,7 +6,6 @@
  *   CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE to .env, which
  *   cf dev reads, so `npm run dev` reaches step-13-dev as stockroom_app,
  *   the same role production uses through Hyperdrive.
- * npm run db:set-app-password:step-13  -> the step-13 branch (.env.step-13).
  *   Writes APP_DATABASE_URL to .env.step-13, for `npm run hyperdrive:create`
  *   or `npm run hyperdrive:update`.
  *

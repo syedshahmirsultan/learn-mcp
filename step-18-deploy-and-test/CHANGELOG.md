@@ -20,7 +20,10 @@ The first release for customers.
 
 **Database migrations:** none new since step 17 (21 in all).
 
-**Known problems**
+**Fixed since step 17**
 
-- The Total column of the orders table is cut off when the table scrolls. The numbers are right.
-- The orders table says "1 matching orders" when there is one.
+- A new connection may only read, and the order form couldn't ask for more, so **Create order** was refused. The app now asks for the permission when the form opens.
+- The orders table no longer cuts off its Total column. In a narrow window it leaves out other columns instead.
+- One order is now "1 matching order".
+
+**Known problems:** none so far.

@@ -1,6 +1,6 @@
 # Review rules
 
-**Status: DRAFT of 29 December 2026, waiting for the owner's approval. No release may be reviewed with it before that.**
+**Status: approved by the owner on 29 December 2026.** Only the owner changes these rules, and never during a review.
 
 Every release is reviewed against these rules before the owner approves production. The review looks at the release commit, and at the difference from the last release. For the first release, that is the difference from step 17.
 

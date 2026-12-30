@@ -27,6 +27,12 @@ describe("OrdersTable", () => {
     expect(document.body.textContent).toBe("limit must be 50 or less.");
   });
 
+  it("counts one order as one order", () => {
+    hostSends({ result: page(["SO-1"], null, 1) });
+    render(<OrdersTable />);
+    expect(document.querySelector(".orders-summary")?.textContent).toMatch(/^1 matching order, revenue/);
+  });
+
   it("Load more asks for the next page with the same filters, and adds it below", async () => {
     hostSends({ input: { customer: "Ayesha", limit: 2, cursor: "first" }, result: page(["SO-3", "SO-2"], "next") });
     callServerTool.mockResolvedValue(toolResult(page(["SO-1"], null)));

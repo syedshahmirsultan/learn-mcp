@@ -236,8 +236,8 @@ Every request to `/mcp` passes these checks, in this order:
 
 | Scope | Opens |
 | --- | --- |
-| `sales:read` | The 15 read tools, `tasks/get`, `events/poll`, skills and `sales://schema` |
-| `sales:write` | Orders, the draft, starting a report, `tasks/update` and `tasks/cancel` |
+| `sales:read` | The other 14 read tools, `tasks/get`, `events/poll`, skills and `sales://schema` |
+| `sales:write` | Orders, the order form, the draft, starting a report, `tasks/update` and `tasks/cancel` |
 | `events:subscribe` | Webhook subscriptions |
 | `company:admin` | The 8 admin tools |
 

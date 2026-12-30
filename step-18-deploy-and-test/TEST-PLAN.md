@@ -1,19 +1,19 @@
 # Client test plan: step 18
 
-**Status: written on 29 December 2026. Not run yet.** Claude wrote the plan. Only the person who saw a result ticks its box.
+**Status: written on 29 December 2026. In progress.** Claude wrote the plan. The owner runs it and says which results are right, and Claude ticks those boxes.
 
 It covers all 29 tools and all 4 widgets in claude.ai, Claude Desktop and ChatGPT. Allow about an hour for each app. Run the full plan on **staging**, because it makes orders and changes settings. On **production**, run only the [short check](#production-the-short-check).
 
 ## Before you start
 
-- [ ] Staging is deployed, and `https://learn-mcp-step-18-staging.syedshahmirsultan1.workers.dev/mcp` answers 401 without a sign-in
-- [ ] A **test manager** has signed up on staging. Their company is only for this plan. Don't use companies A and B of `verification/oracle.md`: this plan makes new orders, and the oracle's answers would no longer be right
-- [ ] The demo sales and the sample policies are loaded into the test manager's company
-- [ ] A **test rep** has signed up, and is a member (not an admin) of the test manager's company
-- [ ] The company has its first settings. Ask: "Set our currency to PKR, our financial year to start in July, and count orders from 50,000 as large." A new company has none, and prompt 20 needs them
-- [ ] The connector is added in claude.ai and in ChatGPT, signed in as the test manager, with **every permission allowed**
+- [x] Staging is deployed, and `https://learn-mcp-step-18-staging.syedshahmirsultan1.workers.dev/mcp` answers 401 without a sign-in
+- [x] A **test manager** has signed up on staging. Their company is only for this plan. Don't use companies A and B of `verification/oracle.md`: this plan makes new orders, and the oracle's answers would no longer be right
+- [x] The demo sales and the sample policies are loaded into the test manager's company
+- [x] A **test rep** has signed up, and is a member (not an admin) of the test manager's company
+- [x] The company has its first settings. Ask: "Set our currency to PKR, our financial year to start in July, and count orders from 50,000 as large." A new company has none, and prompt 20 needs them
+- [ ] The connector is added in claude.ai and in ChatGPT, signed in as the test manager. A new connection may only read. When the app says that it needs more permission, use its own button and allow it: disconnecting and connecting again starts from reading only
 - [ ] No other Stockroom connector is switched on in the chat. Several steps have the same tools, and the app could call the wrong server
-- [ ] The commit and the date are filled in here: commit `________`, date ________
+- [x] The commit and the date are filled in here: commit `300c2a1`, date 30 December 2026
 
 ## How to run it
 
@@ -100,61 +100,61 @@ In every app, also check that the text is readable in light and in dark mode, an
 
 In the browser at claude.ai.
 
-Model: ________  Date: ________
+Model: ________  Date: 30 December 2026
 
 **Reading**
 
-- [ ] 1. `whoami`
-- [ ] 2. `list_my_companies`
-- [ ] 3. `get_sales_summary`
-- [ ] 4. `list_orders`
-- [ ] 5. `answer_business_question`
-- [ ] 6. `find_products`
-- [ ] 7. `search_sales_policy`
-- [ ] 8. `describe_schema`
-- [ ] 9. `compare_designs`
-- [ ] 10. `get_company_settings`
+- [x] 1. `whoami`
+- [x] 2. `list_my_companies`
+- [x] 3. `get_sales_summary`
+- [x] 4. `list_orders`
+- [x] 5. `answer_business_question`
+- [x] 6. `find_products`
+- [x] 7. `search_sales_policy`
+- [x] 8. `describe_schema`
+- [x] 9. `compare_designs`
+- [x] 10. `get_company_settings`
 
 **Orders**
 
-- [ ] 11. `open_order_form`
-- [ ] 12. `create_order` (asked first)
-- [ ] 13. `add_to_draft`
-- [ ] 14. `view_draft`
-- [ ] 15. `clear_draft` (asked first)
-- [ ] 16. `submit_draft` (asked first)
-- [ ] 17. `list_recent_events`
+- [x] 11. `open_order_form`
+- [x] 12. `create_order` (asked first)
+- [x] 13. `add_to_draft`
+- [x] 14. `view_draft`
+- [x] 15. `clear_draft` (asked first)
+- [x] 16. `submit_draft` (asked first)
+- [x] 17. `list_recent_events`
 
 **Company administration**
 
-- [ ] 18. `bulk_import_orders` (asked first)
-- [ ] 19. `get_import_status`
-- [ ] 20. `update_company_settings` (asked first)
-- [ ] 21. `add_policy_document` (asked first)
-- [ ] 22. `update_company_playbook` (asked first)
-- [ ] 23. `list_company_members`
-- [ ] 24. `invite_member` (asked first)
-- [ ] 25. `remove_member` (asked first)
+- [x] 18. `bulk_import_orders` (asked first)
+- [x] 19. `get_import_status`
+- [x] 20. `update_company_settings` (asked first)
+- [x] 21. `add_policy_document` (asked first)
+- [x] 22. `update_company_playbook` (asked first)
+- [x] 23. `list_company_members`
+- [x] 24. `invite_member` (asked first)
+- [x] 25. `remove_member` (asked first)
 
 **Reports**
 
-- [ ] 26. `start_sales_report`
-- [ ] 27. `get_report_status`
-- [ ] 28. `approve_report` (asked first)
-- [ ] 29. `generate_sales_report`
+- [x] 26. `start_sales_report`
+- [x] 27. `get_report_status`
+- [x] 28. `approve_report` (asked first)
+- [x] 29. `generate_sales_report`: not shown. The server gave claude.ai `start_sales_report` instead
 
 **Widgets**
 
-- [ ] W1. Sales chart, in light and dark mode and in a narrow window
-- [ ] W2. Orders table, in light and dark mode and in a narrow window
+- [x] W1. Sales chart, in light and dark mode and in a narrow window
+- [x] W2. Orders table, in light and dark mode and in a narrow window
 - [ ] W3. Order form, in light and dark mode and in a narrow window
-- [ ] W4. Report status, in light and dark mode and in a narrow window
+- [x] W4. Report status, in light and dark mode and in a narrow window
 
 **People and companies**
 
-- [ ] R1. The rep sees the company's orders
-- [ ] R2. The rep can't change a setting
-- [ ] R3. No other company's sales
+- [x] R1. The rep sees the company's orders
+- [x] R2. The rep can't change a setting
+- [x] R3. No other company's sales
 
 ## Claude Desktop
 
@@ -294,4 +294,6 @@ Write down each failure, and each thing that works but looks different between t
 
 | Date | App | # | What I saw | Problem or difference? | What we changed | Result after |
 | --- | --- | --- | --- | --- | --- | --- |
+| 30 December 2026 | claude.ai | Setup | The first two tries to save the settings were refused: the connection did not have the `company:admin` permission | Setup, not a fault: the server refused as it should | Allowed the permission when the app asked for it | Asked first, then saved |
+| 30 December 2026 | claude.ai | 11, W3 | The form opened, but **Create order** was refused with "Insufficient scope: required ...". The connection had no `sales:write` permission, and the form can't ask for it or say what to do | **Problem.** Nothing was saved, but a new user gets stuck here | Nothing yet. The permission was given through prompt 12 first | The form then saved SO-1121, after asking. The form now needs `sales:write` to open. Tested on a new connection with staging version `5fa6e931`: claude.ai asked for the permission first, then the form opened, and **Create order** asked before saving |
 | | | | | | | |

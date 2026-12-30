@@ -112,7 +112,7 @@ export function registerListOrders(server: McpServer, ctx: TenantContext): void 
       const lines = [
         matching.orders === 0
           ? "No orders match these filters."
-          : `${matching.orders.toLocaleString("en-US")} matching orders, revenue ${matching.revenue.toLocaleString("en-US")}. Showing ${orders.length}${cursor ? " more" : ""}, newest first.`,
+          : `${matching.orders.toLocaleString("en-US")} matching ${matching.orders === 1 ? "order" : "orders"}, revenue ${matching.revenue.toLocaleString("en-US")}. Showing ${orders.length}${cursor ? " more" : ""}, newest first.`,
       ];
       if (orders.length) lines.push("", markdownTable(orders as unknown as Record<string, string | number>[]));
       if (nextCursor) lines.push("", `More orders: call list_orders again with the same filters and cursor "${nextCursor}".`);

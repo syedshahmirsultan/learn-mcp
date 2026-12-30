@@ -53,7 +53,10 @@ export function registerOpenOrderForm(server: McpServer, ctx: TenantContext): vo
           .describe("Optional. Products and quantities the user already mentioned, to fill in the form."),
       }),
       outputSchema: OpenOrderFormOutput,
-      ...needsScope("sales:read"),
+      // Saves nothing itself, but asks for the write permission now: the app can
+      // ask the user for it while the model calls a tool, and not when the
+      // form calls create_order later.
+      ...needsScope("sales:write"),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       _meta: { ui: { resourceUri: widgetUri("order-form") } },
     },

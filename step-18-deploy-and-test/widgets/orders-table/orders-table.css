@@ -21,8 +21,13 @@ th {
 tbody tr:last-child td { border-bottom: none; }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .nowrap { white-space: nowrap; }
-.products { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Takes the width the other columns leave, and shortens its text, so that Total is never pushed out of sight. */
+.products { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Phones and narrow chat panes: keep the columns that matter. */
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .hide-narrow { display: none; }
+}
+@media (max-width: 460px) {
+  .hide-phone { display: none; }
+  th, td { padding: 6px; }
 }

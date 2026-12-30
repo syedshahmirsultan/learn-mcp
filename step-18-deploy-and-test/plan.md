@@ -2,6 +2,8 @@
 
 **Status: approved by the owner on 29 December 2026.** No domain was named, so production starts on its `workers.dev` address. If the work later has to leave this plan, the plan is changed and approved again first.
 
+**Changed and approved again on 29 December 2026:** (1) the section on setting up the CI/CD pipeline was added. (2) After the owner's approval, CI only uploads the production build, without traffic, and the owner moves the traffic by hand: 10%, 50%, then 100% (RELEASE.md). The reason: a new fault then reaches a few calls first, and not every customer at once. The first release goes to 100%, because there is no older version yet.
+
 ## In short
 
 - **Three environments from one `cloudflare.config.ts`:** development on your computer, and staging and production as two separate Workers on Cloudflare.

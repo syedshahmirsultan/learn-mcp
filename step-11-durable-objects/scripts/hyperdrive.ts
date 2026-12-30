@@ -11,7 +11,6 @@
  *   connector's current password (run it after db:set-app-password---).
  *
  * Both read APP_DATABASE_URL from .env.step-11 (written by
- * db:set-app-password---): the step-11 branch's DIRECT (no -pooler)
  * connection string as the connector role stockroom_app. Roles belong to a
  * Neon branch, not to one database, so the same role and password reach
  * every tenant database on the branch; only the database name differs.

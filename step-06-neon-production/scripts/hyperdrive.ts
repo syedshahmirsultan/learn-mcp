@@ -3,7 +3,6 @@
  * npm run hyperdrive:update  -> gives it the connector's current password
  *
  * Both read APP_DATABASE_URL from .env.step-06 (written by
- * `npm run db:set-app-password:step-06`): the step-06 branch's DIRECT
  * connection string (no -pooler: Hyperdrive does the pooling) as the
  * connector role stockroom_app. The string goes to Wrangler as an argument
  * of a child process, so it never lands in your shell history or a log.

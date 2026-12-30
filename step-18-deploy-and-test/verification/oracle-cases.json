@@ -1,7 +1,7 @@
 {
   "about": "The answers in oracle.md, written so that scripts/oracle.ts can read them. oracle.md is the source: change it first, then this file.",
   "users": {
-    "staging": { "A": { "orgId": "" }, "B": { "orgId": "" } },
+    "staging": { "A": { "orgId": "06SVjSaRGpl2WET4HYtYS7HswYlTpAPQ" }, "B": { "orgId": "cSAyn3WylqvE8DysfEggrdpSxNafE31P" } },
     "production": { "A": { "orgId": "" }, "B": { "orgId": "" } }
   },
   "cases": [

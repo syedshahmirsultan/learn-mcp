@@ -28,7 +28,7 @@ From [Agentic Application Verification](../docs/agentic-app-verification.md). Ru
 - [ ] Only evidence changed after the release commit. This prints nothing:
 
   ```
-  git diff --name-only <release commit> HEAD -- . ":!VERIFICATION.md" ":!REVIEW.md" ":!TEST-PLAN.md" ":!CHANGELOG.md" ":!NOTES.md" ":!verification" ":!evals/results.md" ":!*.png"
+  git diff --name-only <release commit> HEAD -- . ":!VERIFICATION.md" ":!REVIEW.md" ":!TEST-PLAN.md" ":!CHANGELOG.md" ":!NOTES.md" ":!plan.md" ":!RELEASE.md" ":!verification" ":!evals/results.md" ":!*.png"
   ```
 
 - [ ] The release is reviewed against [REVIEW.md](REVIEW.md), and **no blocking finding is open**
@@ -41,15 +41,15 @@ After any fix: a new release commit, the affected checks again, and new evidence
 - [ ] A copy of production's data to go back to: note the time, `________` UTC. Neon can restore the branch to that moment, within your plan's history
 - [ ] Merged to `main`. CI passed every check, deployed to staging and the evals passed
 - [ ] New migrations run on production: `npm run db:migrate:all:step-18`
-- [ ] **The owner approves** the production job on GitHub
+- [ ] **The owner approves** the production job on GitHub. This uploads the version, and section 4 gives it traffic
 
 ## 4. Gradual rollout
 
-**The first release** has no older version to share the traffic with, so it goes to 100% at once.
+**The first release** has no older version to share the traffic with, so you deploy it by hand and it goes to 100% at once.
 
-**From the second release on,** new code gets a part of the requests first. CI can't do this yet: see "Open question" at the end. The steps by hand, instead of approving the CI job:
+**From the second release on,** new code gets a part of the requests first:
 
-1. Upload the release commit without sending it any traffic: `npx cf workers versions create --mode production --tag v<version>`. It prints the new version's ID.
+1. When you approve the production job, CI uploads the kept build **without sending it any traffic**. The job's log shows the new version's ID.
 2. Move the traffic, always with the old version first:
 
 | Step | Command | Wait at least | Go on when |
@@ -61,7 +61,7 @@ After any fix: a new release commit, the affected checks again, and new evidence
 - Cloudflare picks the version again for **every request**, so one chat can meet both. That is why both must work with the same database, the same messages and the same confirmations.
 - Each user's draft and each company's events (Durable Objects) are on one version at a time, and move once.
 - With only a few users, 10% can be no calls at all. Make the 20 calls yourself with the test company.
-- **Skip the split and go to 100%** only for a change to a Durable Object class, which Cloudflare can't split, or for an urgent security fix.
+- **Skip the split and go to 100%** only for a change to a Durable Object class, which Cloudflare can't split, or for an urgent security fix. CI can't upload a class change: deploy that release by hand with `npm run deploy:production`.
 
 ## 5. What to watch
 
@@ -105,7 +105,3 @@ Going back is faster than fixing. **First go back, then look for the cause.**
 - [ ] `CHANGELOG.md` has the date and the live version's ID
 - [ ] The release commit is tagged in GitHub Desktop
 - [ ] What was learned is in `NOTES.md`
-
-## Open question for the owner
-
-The approved plan lets CI send a release to 100% of production after one approval. A gradual rollout would change that: CI uploads the version without traffic, and the owner moves the traffic by hand. This is a change of the plan, so nothing in CI has been changed yet.

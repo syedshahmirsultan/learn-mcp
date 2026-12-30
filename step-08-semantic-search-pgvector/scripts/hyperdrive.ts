@@ -4,8 +4,6 @@
  *   = the dedicated one, learn-mcp-step-08-enterprise-1). Paste the id it
  *   prints into that binding in wrangler.jsonc.
  * npm run hyperdrive:update               -> gives EVERY config in wrangler.jsonc the
- *   connector's current password (run it after db:set-app-password:step-08).
- *
  * Both read APP_DATABASE_URL from .env.step-08 (written by
  * connection string (no -pooler: Hyperdrive does the pooling) as the
  * connector role stockroom_app. Roles belong to a Neon branch, not to one

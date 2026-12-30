@@ -79,7 +79,7 @@ export function OrdersTable() {
   return (
     <div className="orders">
       <p className="orders-summary">
-        <strong>{count.format(result.matching.orders)}</strong> matching orders, revenue{" "}
+        <strong>{count.format(result.matching.orders)}</strong> matching {result.matching.orders === 1 ? "order" : "orders"}, revenue{" "}
         <strong>{money.format(result.matching.revenue)}</strong>
         <span className="w-muted"> · showing {count.format(orders.length)}, newest first</span>
       </p>
@@ -92,7 +92,7 @@ export function OrdersTable() {
               <th>Customer</th>
               <th className="hide-narrow">City</th>
               <th className="hide-narrow">Products</th>
-              <th className="num">Units</th>
+              <th className="num hide-phone">Units</th>
               <th className="num">Total</th>
             </tr>
           </thead>
@@ -106,7 +106,7 @@ export function OrdersTable() {
                 <td className="hide-narrow products" title={o.products}>
                   {o.products}
                 </td>
-                <td className="num">{count.format(o.units)}</td>
+                <td className="num hide-phone">{count.format(o.units)}</td>
                 <td className="num">{money.format(o.total)}</td>
               </tr>
             ))}

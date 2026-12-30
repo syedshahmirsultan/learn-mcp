@@ -4,7 +4,9 @@
 #                    staging and one for production
 #   push to main     (a merge) the staging build goes to staging, and the evals
 #                    run against it. A lower pass rate stops the release here.
-#   your approval    the production build, made in the same run, goes to production
+#   your approval    the production build, made in the same run, is uploaded to
+#                    production without traffic. You move the traffic to it by
+#                    hand, a part at a time: RELEASE.md, section 4
 #
 # A build holds its environment's names and IDs, so staging and production each
 # get their own, from the same commit. Nothing is built again after the checks:
@@ -167,7 +169,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
 
   production:
-    name: Deploy to production
+    name: Upload to production, without traffic
     # Runs only after staging and its evals passed, and after a reviewer of the
     # environment "production" approved this run.
     needs: staging
@@ -197,7 +199,9 @@ jobs:
         with:
           name: build-production-${{ github.sha }}
           path: step-18-deploy-and-test/.cloudflare/output
-      - name: Deploy the kept build to production
-        run: npm run deploy:prebuilt:production
+      # The first production deploy is made by hand (plan.md), so there is
+      # always a version that keeps the traffic. The log shows the new ID.
+      - name: Upload the kept build as a new version
+        run: npx cf workers versions create --prebuilt --mode production --tag "${GITHUB_SHA::7}"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
