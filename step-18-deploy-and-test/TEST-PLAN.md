@@ -283,10 +283,10 @@ Model: ________  Date: 30 December 2026, 1 to 10 and R3 on commit `13d3d6a`, the
 
 After each production deploy, in claude.ai and in ChatGPT. Use a test company on production, never a customer's. It reads only, apart from one report.
 
-- [ ] claude.ai: prompts 1, 3, 4, 11 (look at the form, and don't submit it) and 26
-- [ ] ChatGPT: the same five
-- [ ] All 4 widgets appear, and `whoami` shows the production test company
-- [ ] Screenshots of the production server saved in this folder as `claude.png` and `chatgpt.png`, with email addresses and anything private cropped out
+- [x] claude.ai: prompts 1, 3, 4, 11 (look at the form, and don't submit it) and 26. Done on 30 December 2026, version `0290e1ec`. The form was refused 6 times until the write permission was allowed at 11:02 UTC, then it opened. For 26 the app used `generate_sales_report`, and the report waits for approval
+- [x] ChatGPT: the same five. Done on 30 December 2026, version `0290e1ec`. The form asked for the write permission once, then opened. For 26, ChatGPT called `start_sales_report` this time, and showed the report waiting for approval
+- [x] All 4 widgets appear, and `whoami` shows the production test company
+- [x] Screenshots of the production server saved in this folder as `claude.png` and `chatgpt.png`, with email addresses and anything private cropped out
 
 **When there is little time,** run what the release changed, in every app, and then this short check.
 

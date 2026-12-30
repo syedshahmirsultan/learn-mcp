@@ -13,6 +13,10 @@ Server: staging, https://learn-mcp-step-18-staging.syedshahmirsultan1.workers.de
 
 Step 17's results don't count here. They are about another commit and another server.
 
+## Production, after the deploy
+
+Deployed by the owner on 30 December 2026 at 10:50 UTC: https://learn-mcp-step-18.syedshahmirsultan1.workers.dev/mcp, version `0290e1ec`, from commit `55af037` (the same code as `badc53f`). Without a token it answers 401 and names its own sign-in address. The short check of [TEST-PLAN.md](TEST-PLAN.md) passed in claude.ai and in ChatGPT with a test company: 314,470.00 from 32 orders and 10 orders for 100,480.00, as in the oracle. Screenshots: [claude.png](claude.png), [chatgpt.png](chatgpt.png).
+
 ## What failed and what I changed
 
 - **Three server tests failed in a full run on my computer,** before the commit: the connection to the test database dropped, and one test took longer than its limit. All of them passed when run again without a change to the code, and in CI for this commit.

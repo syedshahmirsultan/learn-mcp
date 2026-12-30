@@ -4,9 +4,9 @@ What changed for the people who use the server, newest first. One entry for each
 
 **Which number goes up:** the first, when a connected app or a person must do something (a tool or an input is removed or renamed, or everybody must sign in again). The second, for a new tool, widget or setting. The third, for a fix.
 
-## 1.0.0 (not released yet)
+## 1.0.0 (30 December 2026)
 
-The first release for customers.
+The first release for customers. Live since 10:50 UTC as version `0290e1ec-61eb-4bbf-822c-62fb67fe2d75`, built from commit `55af037`, which has the same code as the release commit `badc53f`.
 
 **For users**
 
@@ -29,4 +29,4 @@ The first release for customers.
 - The orders table no longer cuts off its Total column. In a narrow window it leaves out other columns instead.
 - One order is now "1 matching order".
 
-**Known problems:** in ChatGPT, a change sometimes has to be confirmed a second time. The app can copy the confirmation code wrongly, and the server then refuses it and asks again. Nothing is changed before a valid confirmation. Also in ChatGPT, "Prepare the full sales report" may give a report that the app writes itself, which isn't saved and can't be approved.
+**Known problems:** in ChatGPT, a change sometimes has to be confirmed a second time. The app can copy the confirmation code wrongly, and the server then refuses it and asks again. Nothing is changed before a valid confirmation. Also in ChatGPT, "Prepare the full sales report" may give a report that the app writes itself, which isn't saved and can't be approved. It happened twice on staging, and not in the first try on production.
