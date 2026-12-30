@@ -97,7 +97,7 @@ Going back is faster than fixing. **First go back, then look for the cause.**
 - Cloudflare can refuse it when a secret has changed since. Find out why before you use `--bypass-deployment-checks`.
 - Cloudflare keeps the last 100 versions.
 
-**Practise it on staging before the first production release,** and write down how long it took: `________`.
+**Practise it on staging before the first production release,** and write down how long it took: **3 seconds each way, on 30 December 2026.** Staging went from `cb424cd8` back to `f0084422` at 10:43:13 UTC, and forward again at 10:43:38. Its logs show that each version really answered. Checked on the older version: the server answered and asked for a sign-in. `whoami`, a chart and a table were not tried on it.
 
 ## 7. Finish
 

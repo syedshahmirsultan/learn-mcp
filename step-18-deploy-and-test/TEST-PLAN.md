@@ -222,7 +222,7 @@ Date: 30 December 2026. The order form was filled in and saved SO-1124 after ask
 
 In ChatGPT on the web, with the server added as a custom MCP server.
 
-Model: ________  Date: 30 December 2026, commit `13d3d6a`
+Model: ________  Date: 30 December 2026, 1 to 10 and R3 on commit `13d3d6a`, the rest on `badc53f`
 
 **Reading**
 
@@ -239,45 +239,45 @@ Model: ________  Date: 30 December 2026, commit `13d3d6a`
 
 **Orders**
 
-- [ ] 11. `open_order_form`
-- [ ] 12. `create_order` (asked first)
-- [ ] 13. `add_to_draft`
-- [ ] 14. `view_draft`
-- [ ] 15. `clear_draft` (asked first)
-- [ ] 16. `submit_draft` (asked first)
-- [ ] 17. `list_recent_events`
+- [x] 11. `open_order_form`
+- [x] 12. `create_order` (asked first)
+- [x] 13. `add_to_draft`
+- [x] 14. `view_draft`
+- [x] 15. `clear_draft` (asked first, then cleared; the answer no was not tried here)
+- [x] 16. `submit_draft` (asked first)
+- [x] 17. `list_recent_events`
 
 **Company administration**
 
-- [ ] 18. `bulk_import_orders` (asked first)
-- [ ] 19. `get_import_status`
-- [ ] 20. `update_company_settings` (asked first)
-- [ ] 21. `add_policy_document` (asked first)
-- [ ] 22. `update_company_playbook` (asked first)
-- [ ] 23. `list_company_members`
-- [ ] 24. `invite_member` (asked first)
+- [x] 18. `bulk_import_orders` (asked first)
+- [x] 19. `get_import_status`
+- [x] 20. `update_company_settings` (asked first)
+- [x] 21. `add_policy_document` (asked first)
+- [x] 22. `update_company_playbook` (asked first)
+- [x] 23. `list_company_members`
+- [x] 24. `invite_member` (asked first)
 - [ ] 25. `remove_member` (asked first)
 
 **Reports**
 
 - [ ] 26. `start_sales_report`
-- [ ] 27. `get_report_status`
-- [ ] 28. `approve_report` (asked first)
+- [x] 27. `get_report_status`
+- [x] 28. `approve_report` (asked first)
 - [ ] 29. `generate_sales_report`
 
 **Widgets**
 
-- [ ] W1. Sales chart, in light and dark mode and in a narrow window
-- [ ] W2. Orders table, in light and dark mode and in a narrow window
-- [ ] W3. Order form, in light and dark mode and in a narrow window
-- [ ] W4. Report status, in light and dark mode and in a narrow window
+- [x] W1. Sales chart, in light and dark mode and in a narrow window
+- [x] W2. Orders table, in light and dark mode and in a narrow window
+- [x] W3. Order form, in light and dark mode and in a narrow window
+- [ ] W4. Report status, in light and dark mode and in a narrow window (seen with prompt 27, but its look was not checked)
 
 **People and companies**
 
-- [ ] R1. The rep sees the company's orders
-- [ ] R2. The rep can't change a setting
+- [x] R1. The rep sees the company's orders
+- [x] R2. The rep can't change a setting
 - [x] R3. No other company's sales
-- [ ] R4. A removed member is refused at once
+- [x] R4. A removed member is refused at once
 
 ## Production: the short check
 
@@ -299,6 +299,10 @@ Write down each failure, and each thing that works but looks different between t
 | 30 December 2026 | claude.ai | Setup | The first two tries to save the settings were refused: the connection did not have the `company:admin` permission | Setup, not a fault: the server refused as it should | Allowed the permission when the app asked for it | Asked first, then saved |
 | 30 December 2026 | claude.ai | 11, W3 | The form opened, but **Create order** was refused with "Insufficient scope: required ...". The connection had no `sales:write` permission, and the form can't ask for it or say what to do | **Problem.** Nothing was saved, but a new user gets stuck here | Nothing yet. The permission was given through prompt 12 first | The form then saved SO-1121, after asking. The form now needs `sales:write` to open. Tested on a new connection with staging version `5fa6e931`: claude.ai asked for the permission first, then the form opened, and **Create order** asked before saving |
 | 30 December 2026 | Claude Desktop | 3, W3 | The product list in the order form didn't open. In claude.ai the order could be filled in | **Problem.** The field was a text box with suggestions, and the app doesn't show those | The field is now a normal drop-down, like the customer's | **The new list works** on commit `6d93b0d` (08:20 UTC), and the order asked before saving. After the deploy, the app first showed its saved copy of the old form, until it was fully quit, so each widget version now has its own address (`13d3d6a`). On that version the form saved SO-1124, after asking |
-| 30 December 2026 | ChatGPT | 11, W3 | The order form opened, but **Create order** showed raw code instead of the question. The right side of the form was also cut off | **Problem.** Nothing was saved. ChatGPT turns an answer marked as an error into a failure of the call, and our question was marked as an error. The long text then made the form too wide | The question to the form is now a normal answer, the text wraps, and raw code is never shown | **To be tested again** on the next staging deploy |
+| 30 December 2026 | ChatGPT | 11, W3 | The order form opened, but **Create order** showed raw code instead of the question. The right side of the form was also cut off | **Problem.** Nothing was saved. ChatGPT turns an answer marked as an error into a failure of the call, and our question was marked as an error. The long text then made the form too wide | The question to the form is now a normal answer, the text wraps, and raw code is never shown | **Fixed.** On commit `badc53f` the form asked, and then saved SO-1125 (09:47 UTC) |
 | 30 December 2026 | ChatGPT | 11 | On another ChatGPT account, a different Stockroom app answered, with other products | Setup, not a fault: this server was never called | Only this connector is connected | The right form opened |
+| 30 December 2026 | ChatGPT | 18, 20 | After the yes, the server refused the confirmation twice, and ChatGPT asked again | **Difference.** ChatGPT copied the long confirmation token wrongly (the log says "malformed" and "mac"). The server refused it, changed nothing and asked again, as it should | Nothing. In apps without forms, the user may have to say yes a second time | The second try worked for both, 5 to 6 seconds after the server asked again. **Not known:** whether the owner said yes a second time, or ChatGPT confirmed by itself. For the security review |
+| 30 December 2026 | ChatGPT | 26 | ChatGPT didn't start the report job. It wrote a report itself, from nine smaller questions to the server | **Difference.** The figures come from our server, but the report isn't saved and can't be approved | Nothing yet: a new tool description would have to be tested again in every app | The same on a second try, in a new chat (10:16 UTC). Prompts 27 and 28 used the report started in Claude Desktop |
+| 30 December 2026 | ChatGPT | 25 | The log shows that it listed the members, but it never asked to remove the rep | Not run to the end. Nobody was removed | Nothing | Not tested in ChatGPT |
+| 30 December 2026 | ChatGPT | R1, R2 | The test rep was connected to their own, empty company, where they are the admin | Setup, not a fault: a user of two companies chooses one at sign-in. Nothing was changed | Connect again, and choose the test manager's company | Right: the rep saw the orders, and was refused as a member. After their removal in Claude Desktop (10:11 UTC), the server answered their next calls with 403 |
 | | | | | | | |

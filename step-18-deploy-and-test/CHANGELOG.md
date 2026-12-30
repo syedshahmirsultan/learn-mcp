@@ -29,4 +29,4 @@ The first release for customers.
 - The orders table no longer cuts off its Total column. In a narrow window it leaves out other columns instead.
 - One order is now "1 matching order".
 
-**Known problems:** none so far.
+**Known problems:** in ChatGPT, a change sometimes has to be confirmed a second time. The app can copy the confirmation code wrongly, and the server then refuses it and asks again. Nothing is changed before a valid confirmation. Also in ChatGPT, "Prepare the full sales report" may give a report that the app writes itself, which isn't saved and can't be approved.

@@ -79,11 +79,27 @@ The mark is the lowest one that a broken rule can get.
 
 Written below for each release, newest first.
 
-> **Release** 1.0.0, commit `________`, reviewed on ________ by ________
+> **Release** 1.0.0, commit `badc53f`, reviewed on 30 December 2026 by Claude, which also helped to write the code. No second AI has reviewed it yet (rule 6 above).
 >
-> | # | Mark | Finding | Evidence | Status |
+> | # | Rule and mark | Finding | Evidence | Status |
 > | --- | --- | --- | --- | --- |
+> | F1 | D7, blocking | The evals never ran, because there are no API credits, so there is no pass rate. The prompts were tried by hand instead: all of them in claude.ai, a short list in Claude Desktop, and all but one in ChatGPT. Most ran on the commits just before this one | [TEST-PLAN.md](TEST-PLAN.md) | Accepted by the owner for this release |
+> | F2 | E2, blocking | The browser check was repeated for 4 of 10 cases, and not as Test B. All 10 passed on `300c2a1`, and all 10 pass on this commit without a browser | [results.md](verification/browser/results.md), [oracle-results.md](verification/oracle-results.md) | Accepted by the owner for this release |
+> | F3 | B8, not checked, so blocking | CI's Cloudflare tokens don't exist yet, so their limits can't be checked. The first release is deployed by hand and doesn't use them | GitHub lists no environments for the fork | Moved by the owner to before the first release through CI |
+> | F4 | D2, important | In ChatGPT the model sends the confirmation itself. Twice a refused code was followed by a valid one 5 to 6 seconds later, and the owner first didn't remember confirming twice. Asked again, the owner thinks they did. The log can't show which, so the model may have confirmed by itself. The tools did ask first, and SECURITY.md (R1) names this weakness | Audit log of staging, 30 December; `src/confirm/index.ts` | Accepted by the owner. To be fixed by 15 January 2027 |
+> | F5 | D4, important | In ChatGPT, "Prepare the full sales report" gave a report that ChatGPT wrote itself, twice. It isn't saved and can't be approved | [TEST-PLAN.md](TEST-PLAN.md), ChatGPT, prompt 26 | Accepted by the owner. To be fixed by 15 January 2027 |
+> | F6 | A4, blocking | `b6b6437` changed earlier steps: comment lines in the scripts of steps 6 to 17, and one line in step 17's notes. No code changed | `git diff 588c309~1 badc53f`, without step 18 | Closed: the owner made this change on purpose, because of false alarms about secrets |
+> | F7 | A2, important | Planned, and not done for this release: a custom domain (none was named), the GitHub environments, and the evals | [plan.md](plan.md) | Closed: named here, as the rule asks |
 >
-> **Rules that passed:** … **Not checked, and so blocking:** …
+> **Rules that passed:**
 >
-> **Recommendation:** release, or don't release yet. **The owner's decision:** ________, on ________
+> - **A1, A3:** every change belongs to the plan or to a fault from the test plan. The plan's one change was approved.
+> - **B1:** the cross-tenant tests pass in CI, and oracle cases 12 and 13 on staging. **B2:** no new table, and the 21 migrations are the same as in step 17. **B3, B4:** no new company data in a store, and the background work is unchanged. **B5:** every tool names its scope; `open_order_form` now needs `sales:write`. **B6:** `test/environments.test.ts`, and production has no users. That production refuses a staging token is covered by a test for another server's token, and is to be tried live after the first deploy. **B7:** `check-secrets.sh` found nothing in 333 files, and the diff was read.
+> - **C1:** 17 of 17. **C2:** no tool imports the database driver, and the new widget address accepts only a known widget's name. **C3:** ARCHITECTURE.md and its check are the same as in step 17.
+> - **D1, D3, D5, D6:** no tool takes a company or user ID. In the changed tools the inputs are the same, and the form no longer shows raw code. No tool or input was removed or renamed.
+> - **E1:** only evidence changed after `badc53f`. **E3:** failures and limits are in [VERIFICATION.md](VERIFICATION.md). **E4:** the rollback was practised on staging, 3 seconds each way ([RELEASE.md](RELEASE.md), section 6). There is no new migration.
+> - Also: `npm audit` finds no known problem in the packages that run in production.
+>
+> **Recommendation:** no fault was found that leaks data or harms a customer, but F1 to F5 needed the owner's decision before a release. Claude recommended accepting F1, F2 and F3 for this first release, and F4 and F5 with a date to fix them.
+>
+> **The owner's decision:** all five accepted, F4 and F5 with 15 January 2027 as the date for a fix, on 30 December 2026. No blocking finding is open.

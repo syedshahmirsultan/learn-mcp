@@ -1,5 +1,22 @@
 # Level 3: what the browser showed
 
+## Release commit `badc53f` (version `cb424cd8`), 30 December 2026, 10:31 to 10:39 UTC
+
+**4 of 4 match.** The owner asked the questions by hand in claude.ai (Opus 5.6), signed in as Test A. Claude compared the screenshots with the oracle, and the audit log shows the calls under Test A's company.
+
+| Case | Widget | What it showed | Match | Screenshot |
+| --- | --- | --- | --- | --- |
+| 1 | Sales chart | "32 orders, revenue 314,470.00" | yes | [case-01-A.png](badc53f/case-01-A.png) |
+| 5 | Orders table | "1 matching order, revenue 4,800.00": SO-1020, Rabia Anwar | yes | [case-05-A.png](badc53f/case-05-A.png) |
+| 7 | Orders table | "10 matching orders, revenue 100,480.00", with the whole Total column | yes | [case-07-A.png](badc53f/case-07-A.png) |
+| 12 | Orders table | "No orders match these filters." Claude then listed the company's own 119 orders | yes | [case-12-A.png](badc53f/case-12-A.png) |
+
+**Only 4 of the 10 cases were repeated.** Since the full run below, the changes are in the orders table, the order form, the widgets' addresses and the order confirmation. The 4 cases cover the changed table, the unchanged chart and one cross-tenant question. All 10 were repeated without a browser, by `npm run oracle`.
+
+Both display problems listed below are gone.
+
+## The full run, on commit `300c2a1`
+
 claude.ai in Chrome (Opus 5.6), connected to staging, which runs commit `300c2a1` (Worker version `58350902-d631-423e-98b0-319866bf08e6`). 30 December 2026: Company B from 05:54 to 05:59 UTC, Company A from 06:02 to 06:12 UTC.
 
 **The owner drove the browser by hand,** because Claude in Chrome could not connect. Claude compared the screenshots with [oracle.md](../oracle.md), and gave the files their case numbers. Which company was signed in comes from staging's audit log, not from the screenshots alone.
