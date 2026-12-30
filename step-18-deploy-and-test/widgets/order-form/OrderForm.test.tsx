@@ -43,6 +43,25 @@ describe("OrderForm", () => {
     expect(button("Create order").disabled).toBe(false);
   });
 
+  it("lists the products in a real drop-down, and finds one in other capitals", () => {
+    hostSends({ result: options({ customerEmail: EMAIL, items: [{ product: "green tea", quantity: 1 }] }) });
+    render(<OrderForm />);
+    const product = screen.getByRole<HTMLSelectElement>("combobox", { name: "Product 1" });
+    expect(product.tagName).toBe("SELECT");
+    expect(product.value).toBe("Green Tea");
+    expect(screen.getByRole("option", { name: /^Green Tea · / })).toBeTruthy();
+  });
+
+  it("keeps a product it doesn't know in sight, and lets the user type when the list is cut short", () => {
+    hostSends({ result: options({ customerEmail: EMAIL, items: [{ product: "Purple Tea", quantity: 1 }] }) });
+    const { unmount } = render(<OrderForm />);
+    expect(screen.getByLabelText<HTMLSelectElement>("Product 1").value).toBe("Purple Tea");
+    unmount();
+    hostSends({ result: { ...ready, truncated: true } });
+    render(<OrderForm />);
+    expect(screen.getByLabelText("Product 1").tagName).toBe("INPUT");
+  });
+
   it("asks before it saves, then sends the same order with the token, and tells the model", async () => {
     hostSends({ result: ready });
     callServerTool.mockResolvedValueOnce(toolResult(QUESTION)).mockResolvedValueOnce(toolResult(SAVED));

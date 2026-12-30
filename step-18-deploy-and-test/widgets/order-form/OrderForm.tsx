@@ -30,6 +30,37 @@ interface Line {
 }
 
 /**
+ * Picks one product. A real drop-down, like the customer's: Claude Desktop
+ * doesn't open the suggestions of a text field (<datalist>). Only a company
+ * with more products than the form lists gets a text field, to type the rest.
+ */
+function ProductField({ label, value, products, canType, onChange }: {
+  label: string;
+  value: string;
+  products: FormOptions["products"];
+  canType: boolean;
+  onChange: (product: string) => void;
+}) {
+  if (canType) {
+    return <input placeholder="Product name" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} />;
+  }
+  // The model may have passed a name in other capitals, or one we don't have.
+  // Keep an unknown one in sight, so that the server can say what is wrong.
+  const known = products.find((p) => p.name.toLowerCase() === value.toLowerCase());
+  return (
+    <select value={known?.name ?? value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
+      <option value="">Choose a product…</option>
+      {value && !known && <option value={value}>{value} (not in the list)</option>}
+      {products.map((p) => (
+        <option key={p.name} value={p.name}>
+          {p.name} · {money.format(p.list_price)}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/**
  * A form to record one order. open_order_form fills it (customers, products,
  * anything the user already said); it saves nothing. "Create order" calls
  * create_order BACK THROUGH THE HOST:
@@ -177,23 +208,15 @@ export function OrderForm() {
         </select>
       </label>
 
-      <datalist id="products">
-        {result.products.map((p) => (
-          <option key={p.name} value={p.name}>
-            {p.category} · {money.format(p.list_price)}
-          </option>
-        ))}
-      </datalist>
-
       <div className="lines">
         {lines.map((line, i) => (
           <div className="line" key={i}>
-            <input
-              list="products"
-              placeholder="Product"
+            <ProductField
+              label={`Product ${i + 1}`}
               value={line.product}
-              onChange={(e) => setLine(i, { product: e.target.value })}
-              aria-label={`Product ${i + 1}`}
+              products={result.products}
+              canType={result.truncated}
+              onChange={(product) => setLine(i, { product })}
             />
             <input
               type="number"
@@ -223,7 +246,7 @@ export function OrderForm() {
         Estimated total at list prices: <strong>{money.format(estimate)}</strong>
         <span className="w-muted"> (the server sets the final prices)</span>
       </p>
-      {result.truncated && <p className="w-muted">Only the first customers and products are listed; type a product's exact name if it's missing.</p>}
+      {result.truncated && <p className="w-muted">This company has more customers or products than this form lists. Type each product's exact name.</p>}
       {saveError && <p className="w-error">{saveError}</p>}
       <button type="submit" className="primary" disabled={!ready || saving || !app}>
         {saving ? "Saving…" : "Create order"}

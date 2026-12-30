@@ -13,7 +13,7 @@ It covers all 29 tools and all 4 widgets in claude.ai, Claude Desktop and ChatGP
 - [x] The company has its first settings. Ask: "Set our currency to PKR, our financial year to start in July, and count orders from 50,000 as large." A new company has none, and prompt 20 needs them
 - [ ] The connector is added in claude.ai and in ChatGPT, signed in as the test manager. A new connection may only read. When the app says that it needs more permission, use its own button and allow it: disconnecting and connecting again starts from reading only
 - [ ] No other Stockroom connector is switched on in the chat. Several steps have the same tools, and the app could call the wrong server
-- [x] The commit and the date are filled in here: commit `300c2a1`, date 30 December 2026
+- [x] The commit and the date are filled in here: claude.ai mostly on commit `300c2a1`, then the fixes and the other apps on `b6b6437`, date 30 December 2026
 
 ## How to run it
 
@@ -296,4 +296,5 @@ Write down each failure, and each thing that works but looks different between t
 | --- | --- | --- | --- | --- | --- | --- |
 | 30 December 2026 | claude.ai | Setup | The first two tries to save the settings were refused: the connection did not have the `company:admin` permission | Setup, not a fault: the server refused as it should | Allowed the permission when the app asked for it | Asked first, then saved |
 | 30 December 2026 | claude.ai | 11, W3 | The form opened, but **Create order** was refused with "Insufficient scope: required ...". The connection had no `sales:write` permission, and the form can't ask for it or say what to do | **Problem.** Nothing was saved, but a new user gets stuck here | Nothing yet. The permission was given through prompt 12 first | The form then saved SO-1121, after asking. The form now needs `sales:write` to open. Tested on a new connection with staging version `5fa6e931`: claude.ai asked for the permission first, then the form opened, and **Create order** asked before saving |
+| 30 December 2026 | Claude Desktop | 3, W3 | The product list in the order form didn't open. In claude.ai the order could be filled in | **Problem.** The field was a text box with suggestions, and the app doesn't show those | The field is now a normal drop-down, like the customer's | **To be tested again** on the next staging deploy |
 | | | | | | | |

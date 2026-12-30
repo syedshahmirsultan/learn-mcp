@@ -23,6 +23,7 @@ The first release for customers.
 **Fixed since step 17**
 
 - A new connection may only read, and the order form couldn't ask for more, so **Create order** was refused. The app now asks for the permission when the form opens.
+- The product list in the order form opens in Claude Desktop too. It is now a normal drop-down with the prices.
 - The orders table no longer cuts off its Total column. In a narrow window it leaves out other columns instead.
 - One order is now "1 matching order".
 
