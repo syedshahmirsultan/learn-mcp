@@ -58,10 +58,25 @@ interface Confirmation {
   message: string;
   /** What the user types to confirm: the thing's own name if it has one, otherwise the action. */
   word: string;
+  /**
+   * For a tool a widget calls: the two-call question is a normal answer, not an
+   * error. ChatGPT hands a widget an error as a thrown exception, so the order
+   * form never got the question. The tool's output schema must allow it: add
+   * confirmationOutput.
+   */
+  questionIsAnswer?: boolean;
 }
 
+/** The two-call question's fields, for the output schema of a tool with questionIsAnswer. */
+export const confirmationOutput = {
+  confirmation_required: z.literal(true).optional().describe("Present when NOTHING was done yet, because the user must confirm first."),
+  summary: z.string().optional().describe("With confirmation_required: what will happen. Show it to the user."),
+  word: z.string().optional().describe("With confirmation_required: what the user replies to go ahead."),
+  confirmation_token: z.string().optional().describe("With confirmation_required: send it with the same arguments, only after the user's yes."),
+};
+
 /** Null when the user has confirmed exactly this. Otherwise what the tool must return, having done nothing. */
-export async function confirmFirst(ctx: TenantContext, call: ServerContext, { tool, args: input, message, word }: Confirmation) {
+export async function confirmFirst(ctx: TenantContext, call: ServerContext, { tool, args: input, message, word, questionIsAnswer }: Confirmation) {
   const { confirmation_token, ...args } = input;
   const via = supportsForms(call) ? "form" : "token";
   const { seal, open } = sealFor({ via, caller: ctx, tool, args });
@@ -71,7 +86,9 @@ export async function confirmFirst(ctx: TenantContext, call: ServerContext, { to
   const ask = async (note = "") => {
     const state = await seal({ id: crypto.randomUUID(), shown }, call);
     const text = note ? `${note}\n\n${message}` : message;
-    return via === "form" ? form(text, word, state) : twoCalls(tool, text, word, state);
+    if (via === "form") return form(text, word, state);
+    const { isError, ...question } = twoCalls(tool, text, word, state);
+    return questionIsAnswer ? question : { isError, ...question };
   };
   const refuse = (why: string) =>
     toolError(`${tool} did nothing: ${why} Call ${tool} again without a confirmation to start over, and only if the user still wants this.`);
@@ -141,6 +158,7 @@ function form(message: string, word: string, requestState: string) {
 /**
  * isError, because the tool did NOT do what it was asked, and because a normal
  * result would have to look like the finished action (its output schema).
+ * Except with questionIsAnswer, for a tool that a widget calls.
  */
 function twoCalls(tool: string, summary: string, word: string, confirmation_token: string) {
   return {

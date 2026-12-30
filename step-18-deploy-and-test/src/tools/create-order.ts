@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { needsScope } from "../auth/require-scope";
-import { confirmationInput, confirmFirst } from "../confirm";
+import { confirmationInput, confirmationOutput, confirmFirst } from "../confirm";
 import { tenantEnvelope, type TenantContext } from "../tenant";
 import { forTenant } from "../db/tenant";
 import { markdownTable } from "../sales/format";
@@ -46,6 +46,13 @@ export const CreateOrderOutput = z.object({
   ),
   total: z.number(),
 });
+
+/**
+ * create_order's own output: the saved order, or the question that comes first
+ * when the app has no forms. All optional, because a schema has to be one
+ * object here, and the two answers share no field.
+ */
+const OrderOrQuestion = CreateOrderOutput.partial().extend(confirmationOutput);
 
 /** What create_order and submit_draft return for a saved order. */
 export function orderResult(order: CreatedOrder, note = "") {
@@ -101,7 +108,7 @@ export function registerCreateOrder(server: McpServer, ctx: TenantContext, event
           .describe("Optional. The order's date, YYYY-MM-DD. Defaults to today (UTC). It can't be in the future."),
         ...confirmationInput,
       }),
-      outputSchema: CreateOrderOutput,
+      outputSchema: OrderOrQuestion,
       // It writes (not read-only), but only ADDS rows, never changes or
       // removes existing ones (not destructive). Calling it twice records two
       // orders (not idempotent). It only touches this server's database
@@ -120,7 +127,7 @@ export function registerCreateOrder(server: McpServer, ctx: TenantContext, event
       try {
         const preview = await forTenant(ctx, (db) => previewOrder(db, ctx.orgId, { customerEmail, items, orderDate: date }), { readOnly: true });
         const message = orderSummary("Record a new order", `${preview.customer} (${customerEmail})`, date, preview.lines, preview.total);
-        const stop = await confirmFirst(ctx, call, { tool: "create_order", args, message, word: "record" });
+        const stop = await confirmFirst(ctx, call, { tool: "create_order", args, message, word: "record", questionIsAnswer: true });
         if (stop) return stop;
 
         const tenant = tenantEnvelope(ctx);

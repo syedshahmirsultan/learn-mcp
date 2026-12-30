@@ -56,10 +56,12 @@ describe("resources", () => {
     expect(listA.map((r: { uri: string }) => r.uri)).toEqual(listB.map((r: { uri: string }) => r.uri));
     expectNoneOf(b, listA, "resources/list");
     const templates = (await rpc(1, "resources/templates/list", {}, undefined, a.admin.token)).result?.resourceTemplates ?? [];
-    // The only template is the skills extension's skill://{+path}. It takes no
-    // company: each read is checked against the CALLER's own skill manifests
+    // Only two templates, and neither takes a company. Earlier widget addresses
+    // answer with today's widget, which holds no company data (test/widgets.test.ts).
+    // Skills: each read is checked against the CALLER's own skill manifests
     // (src/skills), and test/skills.test.ts reads outside them and is refused.
-    expect(templates).toEqual([{ name: "io.modelcontextprotocol/skills", uriTemplate: "skill://{+path}" }]);
+    expect(templates.map((t: { uriTemplate: string }) => t.uriTemplate).sort()).toEqual(["skill://{+path}", "ui://stockroom/{file}"]);
+    expectNoneOf(b, templates, "resources/templates/list");
   });
 
   it("the schema resource shows A's own row counts, never B's", async () => {
@@ -78,6 +80,7 @@ describe("resources", () => {
       `sales://schema/${org}`,
       `sales://${org}/schema`,
       `sales://orders/${b.orders[0].id}`,
+      `ui://stockroom/${org}.html`,
       `notes://${b.admin.userId}/1`,
       `note://${org}/${b.admin.userId}/1`,
       `notes://org:${org}:user:${b.admin.userId}`,

@@ -13,7 +13,7 @@ It covers all 29 tools and all 4 widgets in claude.ai, Claude Desktop and ChatGP
 - [x] The company has its first settings. Ask: "Set our currency to PKR, our financial year to start in July, and count orders from 50,000 as large." A new company has none, and prompt 20 needs them
 - [ ] The connector is added in claude.ai and in ChatGPT, signed in as the test manager. A new connection may only read. When the app says that it needs more permission, use its own button and allow it: disconnecting and connecting again starts from reading only
 - [ ] No other Stockroom connector is switched on in the chat. Several steps have the same tools, and the app could call the wrong server
-- [x] The commit and the date are filled in here: claude.ai mostly on commit `300c2a1`, then the fixes and the other apps on `b6b6437` and `6d93b0d`, date 30 December 2026
+- [x] The commit and the date are filled in here: claude.ai mostly on commit `300c2a1`, then the fixes and the other apps on `b6b6437`, `6d93b0d` and `13d3d6a`, date 30 December 2026
 
 ## How to run it
 
@@ -162,7 +162,7 @@ The same account has the same connector, so there is nothing to connect again. R
 
 **A shorter check, agreed with the owner on 30 December 2026.** This app uses the same account, connector and server as claude.ai, where the full plan was run. So only the four widgets and one confirmation are checked here: 3, 4, 11 with W3, 25 and 29. The other prompts were **not run** in Claude Desktop, and their boxes stay empty.
 
-Date: 30 December 2026
+Date: 30 December 2026. The order form was filled in and saved SO-1124 after asking. The boxes W1 to W4 stay empty, because dark mode and a narrow window were not checked in this app.
 
 **Reading**
 
@@ -196,7 +196,7 @@ Date: 30 December 2026
 - [ ] 22. `update_company_playbook` (asked first)
 - [ ] 23. `list_company_members`
 - [ ] 24. `invite_member` (asked first)
-- [ ] 25. `remove_member` (asked first)
+- [x] 25. `remove_member` (asked first, the answer was no, and the rep is still a member)
 
 **Reports**
 
@@ -222,20 +222,20 @@ Date: 30 December 2026
 
 In ChatGPT on the web, with the server added as a custom MCP server.
 
-Model: ________  Date: ________
+Model: ________  Date: 30 December 2026, commit `13d3d6a`
 
 **Reading**
 
-- [ ] 1. `whoami`
-- [ ] 2. `list_my_companies`
-- [ ] 3. `get_sales_summary`
-- [ ] 4. `list_orders`
-- [ ] 5. `answer_business_question`
-- [ ] 6. `find_products`
-- [ ] 7. `search_sales_policy`
-- [ ] 8. `describe_schema`
-- [ ] 9. `compare_designs`
-- [ ] 10. `get_company_settings`
+- [x] 1. `whoami`
+- [x] 2. `list_my_companies`
+- [x] 3. `get_sales_summary`
+- [x] 4. `list_orders`
+- [x] 5. `answer_business_question`
+- [x] 6. `find_products`
+- [x] 7. `search_sales_policy`
+- [x] 8. `describe_schema`
+- [x] 9. `compare_designs`
+- [x] 10. `get_company_settings`
 
 **Orders**
 
@@ -276,7 +276,7 @@ Model: ________  Date: ________
 
 - [ ] R1. The rep sees the company's orders
 - [ ] R2. The rep can't change a setting
-- [ ] R3. No other company's sales
+- [x] R3. No other company's sales
 - [ ] R4. A removed member is refused at once
 
 ## Production: the short check
@@ -298,5 +298,7 @@ Write down each failure, and each thing that works but looks different between t
 | --- | --- | --- | --- | --- | --- | --- |
 | 30 December 2026 | claude.ai | Setup | The first two tries to save the settings were refused: the connection did not have the `company:admin` permission | Setup, not a fault: the server refused as it should | Allowed the permission when the app asked for it | Asked first, then saved |
 | 30 December 2026 | claude.ai | 11, W3 | The form opened, but **Create order** was refused with "Insufficient scope: required ...". The connection had no `sales:write` permission, and the form can't ask for it or say what to do | **Problem.** Nothing was saved, but a new user gets stuck here | Nothing yet. The permission was given through prompt 12 first | The form then saved SO-1121, after asking. The form now needs `sales:write` to open. Tested on a new connection with staging version `5fa6e931`: claude.ai asked for the permission first, then the form opened, and **Create order** asked before saving |
-| 30 December 2026 | Claude Desktop | 3, W3 | The product list in the order form didn't open. In claude.ai the order could be filled in | **Problem.** The field was a text box with suggestions, and the app doesn't show those | The field is now a normal drop-down, like the customer's | **The new list works** on commit `6d93b0d` (08:20 UTC), and the order asked before saving. The final yes is still to be given. After the deploy, the app first showed its saved copy of the old form, until it was fully quit |
+| 30 December 2026 | Claude Desktop | 3, W3 | The product list in the order form didn't open. In claude.ai the order could be filled in | **Problem.** The field was a text box with suggestions, and the app doesn't show those | The field is now a normal drop-down, like the customer's | **The new list works** on commit `6d93b0d` (08:20 UTC), and the order asked before saving. After the deploy, the app first showed its saved copy of the old form, until it was fully quit, so each widget version now has its own address (`13d3d6a`). On that version the form saved SO-1124, after asking |
+| 30 December 2026 | ChatGPT | 11, W3 | The order form opened, but **Create order** showed raw code instead of the question. The right side of the form was also cut off | **Problem.** Nothing was saved. ChatGPT turns an answer marked as an error into a failure of the call, and our question was marked as an error. The long text then made the form too wide | The question to the form is now a normal answer, the text wraps, and raw code is never shown | **To be tested again** on the next staging deploy |
+| 30 December 2026 | ChatGPT | 11 | On another ChatGPT account, a different Stockroom app answered, with other products | Setup, not a fault: this server was never called | Only this connector is connected | The right form opened |
 | | | | | | | |

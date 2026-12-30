@@ -24,6 +24,7 @@ The first release for customers.
 
 - A new connection may only read, and the order form couldn't ask for more, so **Create order** was refused. The app now asks for the permission when the form opens.
 - The product list in the order form opens in Claude Desktop too. It is now a normal drop-down with the prices.
+- The order form can save in ChatGPT. It showed a line of code there instead of the question that comes before saving.
 - After a release, apps load the new version of a form or chart. Claude Desktop could go on showing its saved copy of the old one until it was quit.
 - The orders table no longer cuts off its Total column. In a narrow window it leaves out other columns instead.
 - One order is now "1 matching order".

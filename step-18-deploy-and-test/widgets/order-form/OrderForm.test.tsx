@@ -89,6 +89,16 @@ describe("OrderForm", () => {
     expect(callServerTool).toHaveBeenCalledTimes(1);
   });
 
+  it("doesn't show raw JSON when the app throws the server's answer", async () => {
+    hostSends({ result: ready });
+    callServerTool.mockRejectedValue(new Error('{"detail":"Error code: INVALID_ARGUMENT; v1.secret-looking-token"}'));
+    render(<OrderForm />);
+    fireEvent.click(button("Create order"));
+    await screen.findByText(/Check your latest orders/);
+    expect(document.body.textContent).not.toContain("INVALID_ARGUMENT");
+    expect(button("Create order").disabled).toBe(false);
+  });
+
   it("shows the server's reason when the order is refused, and lets the user try again", async () => {
     hostSends({ result: ready });
     callServerTool.mockResolvedValue(toolFailure("No product named Green Tea."));

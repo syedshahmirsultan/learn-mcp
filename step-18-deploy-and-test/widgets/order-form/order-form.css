@@ -1,4 +1,6 @@
-.order-form, .order-done { padding: 4px 2px 8px; display: grid; gap: 10px; }
+.order-form, .order-done { padding: 4px 2px 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+/* A long word, such as an address in an error, wraps instead of making the form wider than its frame. */
+.order-form p, .order-done p { overflow-wrap: anywhere; }
 .order-done p, .order-done ul { margin: 0; }
 .field { display: grid; gap: 4px; }
 .field span { color: var(--w-text-muted); }

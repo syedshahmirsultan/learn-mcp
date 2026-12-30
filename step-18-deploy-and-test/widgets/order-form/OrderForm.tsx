@@ -171,7 +171,14 @@ export function OrderForm() {
         })
         .catch(() => {});
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : String(err));
+      // The call itself failed, or this app throws the server's refusals
+      // (ChatGPT does, as raw JSON that nobody should have to read).
+      const reason = err instanceof Error ? err.message : String(err);
+      setSaveError(
+        reason.trim().startsWith("{")
+          ? "The app couldn't complete this. Check your latest orders in the chat before you try again."
+          : reason,
+      );
     } finally {
       setSaving(false);
     }

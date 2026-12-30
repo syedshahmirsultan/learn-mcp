@@ -331,7 +331,9 @@ describe("every destructive or irreversible tool", () => {
       expect(schema.properties.typed.title, tool).toBe(`Type ${word} to confirm`);
 
       const { result } = await callTool(tool, args, ana.token);
-      expect(result.isError, tool).toBe(true);
+      // The order form calls create_order, and ChatGPT gives a widget an error as an exception.
+      if (tool === "create_order") expect(result.isError, tool).toBeFalsy();
+      else expect(result.isError, tool).toBe(true);
       expect(result.structuredContent, tool).toMatchObject({ confirmation_required: true, word, summary: message });
     }
     expect(await snapshot()).toEqual(before);
