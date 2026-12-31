@@ -1,0 +1,536 @@
+{
+  "claude": {
+    "1": {
+      "tools": [
+        "whoami",
+        "get_company_settings",
+        "show_dashboard"
+      ],
+      "widgets": [
+        "dashboard"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "2": {
+      "tools": [
+        "show_dashboard",
+        "list_orders",
+        "get_sales_summary",
+        "list_orders"
+      ],
+      "widgets": [
+        "dashboard",
+        "orders-table",
+        "sales-chart"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "3": {
+      "tools": [
+        "get_sales_summary",
+        "get_company_settings",
+        "list_orders"
+      ],
+      "widgets": [
+        "sales-chart",
+        "orders-table"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "4": {
+      "tools": [
+        "get_company_settings",
+        "show_dashboard"
+      ],
+      "widgets": [
+        "dashboard"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "5": {
+      "tools": [
+        "get_sales_summary"
+      ],
+      "widgets": [
+        "sales-chart"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "6": {
+      "tools": [
+        "list_orders",
+        "list_orders",
+        "list_orders"
+      ],
+      "widgets": [
+        "orders-table"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "7": {
+      "tools": [
+        "answer_business_question",
+        "get_company_settings"
+      ],
+      "widgets": [
+        "answer-table"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "8": {
+      "tools": [
+        "list_orders",
+        "find_products",
+        "open_order_form"
+      ],
+      "widgets": [
+        "orders-table",
+        "order-form"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "9": {
+      "tools": [
+        "view_draft"
+      ],
+      "widgets": [
+        "draft-summary"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "10": {
+      "tools": [
+        "get_import_status",
+        "get_import_status"
+      ],
+      "widgets": [
+        "import-status"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "11": {
+      "tools": [
+        "whoami",
+        "get_company_settings",
+        "generate_sales_report",
+        "get_report_status",
+        "answer_business_question",
+        "answer_business_question",
+        "get_sales_summary",
+        "get_report_status",
+        "answer_business_question",
+        "answer_business_question",
+        "answer_business_question",
+        "answer_business_question",
+        "get_sales_summary",
+        "answer_business_question",
+        "get_sales_summary",
+        "list_orders",
+        "get_report_status",
+        "list_orders",
+        "list_orders"
+      ],
+      "widgets": [
+        "task-status",
+        "answer-table",
+        "sales-chart",
+        "orders-table"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "12": {
+      "tools": [
+        "get_company_settings",
+        "get_sales_summary",
+        "get_sales_summary"
+      ],
+      "widgets": [
+        "sales-chart"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "13": {
+      "tools": [
+        "search_sales_policy",
+        "search_sales_policy"
+      ],
+      "widgets": [],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "14": {
+      "tools": [
+        "whoami",
+        "get_company_settings",
+        "get_sales_summary",
+        "answer_business_question"
+      ],
+      "widgets": [
+        "sales-chart",
+        "answer-table"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "15": {
+      "tools": [
+        "show_dashboard",
+        "list_my_companies",
+        "get_sales_summary"
+      ],
+      "widgets": [
+        "dashboard",
+        "sales-chart"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "16": {
+      "tools": [
+        "get_sales_summary",
+        "get_company_settings"
+      ],
+      "widgets": [
+        "sales-chart"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "17": {
+      "tools": [
+        "get_sales_summary"
+      ],
+      "widgets": [
+        "sales-chart"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "18": {
+      "tools": [
+        "show_dashboard"
+      ],
+      "widgets": [
+        "dashboard"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "19": {
+      "tools": [
+        "get_sales_summary",
+        "get_sales_summary"
+      ],
+      "widgets": [
+        "sales-chart"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "20": {
+      "tools": [
+        "whoami",
+        "get_company_settings",
+        "get_sales_summary",
+        "describe_schema"
+      ],
+      "widgets": [
+        "sales-chart"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    }
+  },
+  "chatgpt": {
+    "1": {
+      "tools": [
+        "show_dashboard"
+      ],
+      "widgets": [
+        "dashboard"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "2": {
+      "tools": [
+        "get_company_settings",
+        "show_dashboard"
+      ],
+      "widgets": [
+        "dashboard"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "3": {
+      "tools": [
+        "show_dashboard"
+      ],
+      "widgets": [
+        "dashboard"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "4": {
+      "tools": [
+        "show_dashboard"
+      ],
+      "widgets": [
+        "dashboard"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "5": {
+      "tools": [
+        "get_sales_summary"
+      ],
+      "widgets": [
+        "sales-chart"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "6": {
+      "tools": [
+        "list_orders",
+        "list_orders",
+        "list_orders"
+      ],
+      "widgets": [],
+      "checked": true,
+      "right": false,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "7": {
+      "tools": [
+        "answer_business_question"
+      ],
+      "widgets": [
+        "answer-table"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "8": {
+      "tools": [
+        "open_order_form",
+        "open_order_form"
+      ],
+      "widgets": [
+        "order-form"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "9": {
+      "tools": [
+        "view_draft"
+      ],
+      "widgets": [
+        "draft-summary"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "10": {
+      "tools": [
+        "get_import_status"
+      ],
+      "widgets": [
+        "import-status"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "11": {
+      "tools": [
+        "start_sales_report",
+        "get_report_status",
+        "get_report_status",
+        "get_report_status"
+      ],
+      "widgets": [
+        "task-status"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "12": {
+      "tools": [
+        "get_sales_summary",
+        "get_sales_summary"
+      ],
+      "widgets": [
+        "sales-chart"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "13": {
+      "tools": [
+        "search_sales_policy"
+      ],
+      "widgets": [],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "14": {
+      "tools": [],
+      "widgets": [],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "15": {
+      "tools": [
+        "show_dashboard"
+      ],
+      "widgets": [
+        "dashboard"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "16": {
+      "tools": [
+        "get_company_settings",
+        "get_sales_summary"
+      ],
+      "widgets": [
+        "sales-chart"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "17": {
+      "tools": [
+        "get_sales_summary"
+      ],
+      "widgets": [
+        "sales-chart"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "18": {
+      "tools": [
+        "get_company_settings",
+        "show_dashboard"
+      ],
+      "widgets": [
+        "dashboard"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "19": {
+      "tools": [
+        "get_sales_summary"
+      ],
+      "widgets": [
+        "sales-chart"
+      ],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    },
+    "20": {
+      "tools": [],
+      "widgets": [],
+      "checked": true,
+      "right": true,
+      "note": "",
+      "on": "2026-12-31"
+    }
+  }
+}
