@@ -1,20 +1,11 @@
 import { useEffect, useState } from "react";
-import { Part, Table, type Column } from "../parts";
+import { Part, Table } from "../parts";
+import { ORDER_COLUMNS, type Order } from "../shared/sales";
 import { useWidget } from "../shared/use-widget";
 import { count, money, resultText } from "../shared/format";
 
 // The shape list_orders returns as structuredContent (its Zod output schema,
 // src/tools/list-orders.ts). Kept by hand: widgets never import server code.
-interface Order {
-  order_no: string;
-  order_date: string;
-  customer: string;
-  city: string;
-  products: string;
-  lines: number;
-  units: number;
-  total: number;
-}
 interface OrdersPage {
   orders: Order[];
   nextCursor: string | null;
@@ -28,16 +19,6 @@ interface ListOrdersInput {
   limit?: number;
   cursor?: string;
 }
-
-const COLUMNS: Column<Order>[] = [
-  { header: "Date", cell: (o) => o.order_date, nowrap: true },
-  { header: "Order", cell: (o) => o.order_no, nowrap: true },
-  { header: "Customer", cell: (o) => o.customer },
-  { header: "City", cell: (o) => o.city, hide: "narrow" },
-  { header: "Products", cell: (o) => o.products, hide: "narrow", fill: true },
-  { header: "Units", cell: (o) => count.format(o.units), number: true, hide: "phone" },
-  { header: "Total", cell: (o) => money.format(o.total), number: true },
-];
 
 /**
  * One page of the company's orders, rendered from list_orders' result.
@@ -88,7 +69,7 @@ export function OrdersTable() {
 
   return (
     <Table
-      columns={COLUMNS}
+      columns={ORDER_COLUMNS}
       rows={orders}
       rowKey={(o) => o.order_no}
       note={

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Confirm, Field, Form, Part } from "../parts";
+import { money } from "../shared/format";
+import { Recorded } from "../shared/Recorded";
+import { useConfirmedCall } from "../shared/use-confirmed-call";
 import { useWidget } from "../shared/use-widget";
-import { count, money, resultText } from "../shared/format";
 
 // What open_order_form returns as structuredContent (src/tools/open-order-form.ts).
 interface FormOptions {
@@ -9,21 +11,6 @@ interface FormOptions {
   products: { name: string; category: string; list_price: number }[];
   truncated: boolean;
   prefill: { customerEmail: string | null; items: { product: string; quantity: number }[] };
-}
-// What create_order returns (src/tools/create-order.ts).
-interface CreatedOrder {
-  order_no: string;
-  order_date: string;
-  customer: string;
-  lines: { product: string; quantity: number; unit_price: number; line_total: number }[];
-  total: number;
-}
-// What create_order returns instead when it needs a confirmation and the
-// client has no forms of its own (src/confirm).
-interface NeedsConfirmation {
-  confirmation_required: true;
-  summary: string;
-  confirmation_token: string;
 }
 interface Line {
   product: string;
@@ -64,34 +51,24 @@ function ProductField({ label, value, products, canType, onChange }: {
 /**
  * A form to record one order. open_order_form fills it (customers, products,
  * anything the user already said); it saves nothing. "Create order" calls
- * create_order BACK THROUGH THE HOST:
- *
- *   widget --app.callServerTool--> host --tools/call--> this MCP server
- *
- * The host sends the call to the server on the user's own connection (their
- * token), so it runs as the signed-in user and their company, exactly like a
- * call the model makes, with the same Zod checks and row-level security. The
- * widget can't reach the server or any other origin by itself: the iframe's
- * sandbox and CSP block it. The host may also ask the user to approve the call.
+ * create_order through the host, as the signed-in user, and the server asks
+ * before it saves (shared/use-confirmed-call.ts). The widget can't reach the
+ * server or any other origin by itself: the iframe's sandbox and CSP block it.
  */
 export function OrderForm() {
   const { app, result, toolError, error } = useWidget<unknown, FormOptions>("OrderForm");
   const [customerEmail, setCustomerEmail] = useState("");
   const [lines, setLines] = useState<Line[]>([{ product: "", quantity: 1 }]);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [created, setCreated] = useState<CreatedOrder | null>(null);
-  // The order waiting for a yes: the exact arguments, because the token is only good for those.
-  const [pending, setPending] = useState<{ order: object; summary: string; token: string } | null>(null);
+  const order = useConfirmedCall(app, "create_order", (o) => `The user recorded order ${o.order_no} with the order form: ${o.customer}, ${o.order_date}, total ${o.total}. It is saved; don't create it again.`);
 
   // open_order_form's result fills the form: what the user already said, if anything.
   useEffect(() => {
     if (!result) return;
     setCustomerEmail(result.prefill.customerEmail ?? "");
     setLines(result.prefill.items.length ? result.prefill.items : [{ product: "", quantity: 1 }]);
-    setCreated(null);
-    setPending(null);
-    setSaveError(null);
+    order.reset();
+    // Only a new result from the host may refill the form.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result]);
 
   const prices = useMemo(
@@ -105,100 +82,29 @@ export function OrderForm() {
   }
   if (result.products.length === 0) return <Part kind="form" empty="This company has no products yet." />;
 
-  if (created) {
+  if (order.saved) {
     return (
-      <div className="form">
-        <p>
-          <strong>Order {created.order_no} recorded</strong> for {created.customer} on {created.order_date}, total{" "}
-          <strong>{money.format(created.total)}</strong>.
-        </p>
-        <ul className="w-muted">
-          {created.lines.map((l) => (
-            <li key={l.product}>
-              {count.format(l.quantity)} × {l.product} at {money.format(l.unit_price)}
-            </li>
-          ))}
-        </ul>
-        <button type="button" onClick={() => setCreated(null)}>
+      <Recorded order={order.saved}>
+        <button type="button" onClick={order.reset}>
           Record another order
         </button>
-      </div>
+      </Recorded>
     );
   }
 
   const setLine = (i: number, change: Partial<Line>) =>
     setLines((all) => all.map((l, j) => (j === i ? { ...l, ...change } : l)));
 
-  const submit = () => void send({ customerEmail: customerEmail.trim(), items: lines.filter((l) => l.product.trim()) });
+  const submit = () => order.send({ customerEmail: customerEmail.trim(), items: lines.filter((l) => l.product.trim()) });
 
-  async function send(order: object, confirmation_token?: string) {
-    if (!app) return;
-    setSaving(true);
-    setSaveError(null);
-    try {
-      // The call back through the host. Same name and arguments the model
-      // would send; the server validates them exactly the same way.
-      const res = await app.callServerTool({
-        name: "create_order",
-        arguments: { ...order, ...(confirmation_token && { confirmation_token }) },
-      });
-      const question = res.structuredContent as unknown as NeedsConfirmation | undefined;
-      if (question?.confirmation_required) {
-        setPending({ order, summary: question.summary, token: question.confirmation_token });
-        return;
-      }
-      setPending(null);
-      if (res.isError || !res.structuredContent) {
-        setSaveError(resultText(res, "The order couldn't be saved."));
-        return;
-      }
-      const saved = res.structuredContent as unknown as CreatedOrder;
-      setCreated(saved);
-      // Tell the model quietly (no chat message), so it knows the order
-      // exists if the user asks about it next. Best effort: some hosts don't
-      // support it yet (ChatGPT mobile has answered "method not found"), and
-      // the order is already saved, so a failure here must not look like one.
-      app
-        .updateModelContext({
-          content: [
-            {
-              type: "text",
-              text: `The user recorded order ${saved.order_no} with the order form: ${saved.customer}, ${saved.order_date}, total ${saved.total}. It is saved; don't create it again.`,
-            },
-          ],
-        })
-        .catch(() => {});
-    } catch (err) {
-      // The call itself failed, or this app throws the server's refusals
-      // (ChatGPT does, as raw JSON that nobody should have to read).
-      const reason = err instanceof Error ? err.message : String(err);
-      setSaveError(
-        reason.trim().startsWith("{")
-          ? "The app couldn't complete this. Check your latest orders in the chat before you try again."
-          : reason,
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  if (pending) {
-    return (
-      <Confirm
-        summary={pending.summary}
-        confirmLabel="Confirm order"
-        onConfirm={() => void send(pending.order, pending.token)}
-        onBack={() => setPending(null)}
-        saving={saving}
-        saveError={saveError}
-      />
-    );
+  if (order.question !== null) {
+    return <Confirm summary={order.question} confirmLabel="Confirm order" onConfirm={order.confirm} onBack={order.back} saving={order.saving} saveError={order.saveError} />;
   }
 
   const ready = customerEmail.trim() !== "" && lines.some((l) => l.product.trim() !== "");
 
   return (
-    <Form onSubmit={submit} submitLabel="Create order" ready={ready && app !== null} saving={saving} saveError={saveError}>
+    <Form onSubmit={submit} submitLabel="Create order" ready={ready && app !== null} saving={order.saving} saveError={order.saveError}>
       <Field label="Customer">
         <select value={customerEmail} onChange={(e) => setCustomerEmail(e.target.value)} required>
           <option value="">Choose a customer…</option>

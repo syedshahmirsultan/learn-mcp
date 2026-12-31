@@ -55,7 +55,7 @@ export function registerListOrders(server: McpServer, ctx: TenantContext): void 
         "Pick this when the user wants to see, look up, browse or check orders themselves: 'show me last week's orders', 'what did Khan Stationers order?', 'find the orders with green tea'. " +
         "Each row is one order: number, date, customer, city, products, units and total. Filter by date range (from, to), customer (part of a name or email) and product (part of a product name), or look up one order by its number (order_no). " +
         "Each call returns one page plus the number and revenue of ALL matching orders, so you can answer 'how many' or 'how much' without paging. Only fetch the next page (pass nextCursor back as cursor, with the same filters) when the user asks for more; the table also has its own Load more button. " +
-        "Not for totals, trends or rankings (use get_sales_summary, which draws a chart), and not for entering a new order (use open_order_form). " +
+        "Not for totals, trends or rankings (use get_sales_summary, which draws a chart), not for finding the large orders of a period (use show_dashboard), and not for entering a new order (use open_order_form). " +
         "In clients that show apps the user sees the table, so don't repeat every row in your reply: summarise, or answer the question asked.",
       inputSchema: z.strictObject({
         order_no: z

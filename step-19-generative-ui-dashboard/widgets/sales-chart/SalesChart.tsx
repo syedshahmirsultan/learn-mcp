@@ -1,16 +1,16 @@
 import { useWidget } from "../shared/use-widget";
 import { Chart, Part } from "../parts";
+import { salesBars, type Grouping, type SalesRow } from "../shared/sales";
 import { count, money } from "../shared/format";
 
 // What get_sales_summary returns as structuredContent (src/tools/get-sales-summary.ts).
-type Cell = string | number | null;
 interface Summary {
-  groupBy: "month" | "product" | "customer";
+  groupBy: Grouping;
   from: string | null;
   to: string | null;
   total: { orders: number; revenue: number };
   groups: number;
-  rows: Record<string, Cell>[];
+  rows: SalesRow[];
 }
 
 /**
@@ -25,16 +25,7 @@ export function SalesChart() {
   }
   if (result.rows.length === 0) return <Part kind="chart" empty="No sales in this date range." />;
 
-  const bars = result.rows.map((row) => ({
-    label: String(row[result.groupBy] ?? "—"),
-    value: Number(row.revenue ?? 0),
-    detail:
-      result.groupBy === "product"
-        ? `${count.format(Number(row.units ?? 0))} units · ${row.category ?? ""}`
-        : result.groupBy === "customer"
-          ? `${count.format(Number(row.orders ?? 0))} orders · ${row.city ?? ""}`
-          : `${count.format(Number(row.orders ?? 0))} orders`,
-  }));
+  const bars = salesBars(result.groupBy, result.rows);
 
   return (
     <Chart

@@ -5,11 +5,11 @@ Use this layout for the written review. Replace everything in angle brackets wit
 ```markdown
 ## Sales review: <Month YYYY>
 
-- **Revenue:** <amount> from <n> orders, <up|down> <amount> (<percent>) on <previous month> and <up|down> <amount> (<percent>) on <same month last year>.
+- **Revenue:** <amount> from <n> orders, <up|down> <amount> (<percent>) on <previous month>.
 - **Top products:** <product> (<amount>), <product> (<amount>), <product> (<amount>).
 - **Top customers:** <customer> (<amount>), <customer> (<amount>), <customer> (<amount>).
 - **Large orders:** <n> orders at or above <threshold>.
-- **Target:** <met|missed> by <amount> (<target> from the company playbook).
+- **Target:** <met|missed> by <amount> (target <target>).
 - **What changed:** <one sentence, based only on the figures above>.
 
 **Recommendations**
@@ -22,7 +22,7 @@ Use this layout for the written review. Replace everything in angle brackets wit
 
 > ## Sales review: November 2026
 >
-> - **Revenue:** PKR 1,240,000 from 86 orders, up PKR 110,000 (9.7%) on October 2026 and up PKR 205,000 (19.8%) on November 2025.
+> - **Revenue:** PKR 1,240,000 from 86 orders, up PKR 110,000 (9.7%) on October 2026.
 > - **Top products:** Green tea 250 g (PKR 310,000), A4 paper ream (PKR 190,000), Gel pens, box of 12 (PKR 120,000).
 > - **Top customers:** Khan Stationers (PKR 260,000), Mariam Traders (PKR 175,000), City Books (PKR 98,000).
 > - **Large orders:** 4 orders at or above PKR 50,000.

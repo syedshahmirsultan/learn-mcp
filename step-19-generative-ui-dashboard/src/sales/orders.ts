@@ -32,6 +32,8 @@ export interface OrderFilters {
   customer?: string;
   /** Part of a product name, any case: orders with at least one such line. */
   product?: string;
+  /** Only orders worth at least this much. Used by show_dashboard for the company's large orders. */
+  minTotal?: number;
 }
 
 export interface OrderRow {
@@ -70,7 +72,7 @@ export class BadCursorError extends Error {}
 
 /** A short, stable fingerprint of the company and filters (not a security measure: it only catches a mixed-up cursor). */
 function fingerprint(orgId: string, f: OrderFilters): string {
-  const text = JSON.stringify([orgId, f.from ?? null, f.to ?? null, f.customer?.toLowerCase() ?? null, f.product?.toLowerCase() ?? null, ...(f.orderNo ? [f.orderNo] : [])]);
+  const text = JSON.stringify([orgId, f.from ?? null, f.to ?? null, f.customer?.toLowerCase() ?? null, f.product?.toLowerCase() ?? null, ...(f.orderNo ? [f.orderNo] : []), ...(f.minTotal === undefined ? [] : [f.minTotal])]);
   let h = 0x811c9dc5; // FNV-1a
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);
@@ -103,7 +105,7 @@ function decodeCursor(orgId: string, cursor: string, filters: OrderFilters): { d
 const contains = (text: string | undefined) => (text ? `%${text.replace(/[\\%_]/g, "\\$&")}%` : null);
 
 // One WHERE clause for both the page and the totals, so they always agree.
-// $1 is the caller's company; $2 to $6 are the filters, each NULL when unused.
+// $1 is the caller's company; $2 to $7 are the filters, each NULL when unused.
 const MATCHES = `
       o.org_id = $1
   AND ($2::date IS NULL OR o.order_date >= $2::date)
@@ -113,7 +115,10 @@ const MATCHES = `
         SELECT 1 FROM order_items fi
           JOIN products fp ON fp.org_id = fi.org_id AND fp.product_id = fi.product_id
          WHERE fi.org_id = o.org_id AND fi.order_id = o.order_id AND fp.name ILIKE $5))
-  AND ($6::text IS NULL OR o.order_no = $6)`;
+  AND ($6::text IS NULL OR o.order_no = $6)
+  AND ($7::numeric IS NULL OR $7 <= (
+        SELECT sum(mi.quantity * mi.unit_price) FROM order_items mi
+         WHERE mi.org_id = o.org_id AND mi.order_id = o.order_id))`;
 
 const PAGE_SQL = `
   SELECT o.order_id, o.order_no, to_char(o.order_date, 'YYYY-MM-DD') AS order_date,
@@ -132,9 +137,9 @@ const PAGE_SQL = `
        WHERE i.org_id = o.org_id AND i.order_id = o.order_id
     ) t ON true
    WHERE ${MATCHES}
-     AND ($7::date IS NULL OR (o.order_date, o.order_id) < ($7::date, $8::int))
+     AND ($8::date IS NULL OR (o.order_date, o.order_id) < ($8::date, $9::int))
    ORDER BY o.order_date DESC, o.order_id DESC
-   LIMIT $9`;
+   LIMIT $10`;
 
 const TOTALS_SQL = `
   -- Joined to the lines for revenue, so count distinct orders, not rows.
@@ -156,7 +161,7 @@ export async function listOrders(
   cursor?: string,
 ): Promise<OrderPage> {
   const after = cursor ? decodeCursor(orgId, cursor, filters) : null;
-  const params = [orgId, filters.from ?? null, filters.to ?? null, contains(filters.customer), contains(filters.product), filters.orderNo ?? null];
+  const params = [orgId, filters.from ?? null, filters.to ?? null, contains(filters.customer), contains(filters.product), filters.orderNo ?? null, filters.minTotal ?? null];
 
   // Ask for one more than the page holds: if it comes back, there is a next page.
   const page = await db.query<OrderRow & { order_id: number }>(PAGE_SQL, [

@@ -41,10 +41,10 @@ export function registerListRecentEvents(server: McpServer, ctx: TenantContext):
       title: "List recent events",
       description:
         "What happened lately in the user's company: new orders (order.created) and reached monthly sales targets (sales.threshold_reached). " +
-        "Use it when the user asks what is new or whether the target was reached, and this app can't subscribe to MCP events. " +
+        "Use it when the user asks what is new or when the target was reached, and this app can't subscribe to MCP events. " +
         "Without after, it returns the latest events. To see only what is new since then, pass the returned cursor back as after. " +
         "Orders from a bulk import are not listed one by one. It doesn't watch for events: it answers once, so don't call it in a loop. " +
-        "An event is a snapshot of the moment it happened. For the current figures or an order's details, call list_orders (with order_no) or get_sales_summary.",
+        "An event is a snapshot of the moment it happened. For the current figures or an order's details, call list_orders (with order_no), or show_dashboard, which also shows how far the month is from its target.",
       inputSchema: z.strictObject({
         name: z.enum(NAMES, { error: `name must be ${NAMES.join(" or ")}.` }).optional().describe("Optional. Only this kind of event."),
         after: z

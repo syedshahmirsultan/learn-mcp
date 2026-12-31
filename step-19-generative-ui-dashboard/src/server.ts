@@ -7,6 +7,7 @@ import { registerAnswerBusinessQuestion } from "./tools/answer-business-question
 import { registerCompareDesigns } from "./tools/compare-designs";
 import { registerListOrders } from "./tools/list-orders";
 import { registerGetSalesSummary } from "./tools/get-sales-summary";
+import { registerShowDashboard } from "./tools/show-dashboard";
 import { registerListRecentEvents } from "./tools/list-recent-events";
 import { registerCreateOrder } from "./tools/create-order";
 import { registerOpenOrderForm } from "./tools/open-order-form";
@@ -85,6 +86,8 @@ export function createServer(ctx: TenantContext): McpServer {
   registerCompareDesigns(server, ctx);
   registerListOrders(server, ctx);
   registerGetSalesSummary(server, ctx);
+  // Several figures on one screen, from parts the model chooses.
+  registerShowDashboard(server, ctx);
 
   // Search by meaning (pgvector): the company's policy rules and products.
   // The question is embedded with bge-m3 and compared only with this

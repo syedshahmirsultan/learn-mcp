@@ -11,6 +11,10 @@ describe("sales://schema resource", () => {
     // skill's SKILL.md (test/skills.test.ts covers those).
     expect(listed.result.resources).toEqual([
       expect.objectContaining({ uri: "sales://schema", mimeType: "text/markdown" }),
+      expect.objectContaining({ uri: widgetUri("dashboard"), mimeType: "text/html;profile=mcp-app" }),
+      expect.objectContaining({ uri: widgetUri("answer-table"), mimeType: "text/html;profile=mcp-app" }),
+      expect.objectContaining({ uri: widgetUri("draft-summary"), mimeType: "text/html;profile=mcp-app" }),
+      expect.objectContaining({ uri: widgetUri("import-status"), mimeType: "text/html;profile=mcp-app" }),
       expect.objectContaining({ uri: widgetUri("orders-table"), mimeType: "text/html;profile=mcp-app" }),
       expect.objectContaining({ uri: widgetUri("sales-chart"), mimeType: "text/html;profile=mcp-app" }),
       expect.objectContaining({ uri: widgetUri("order-form"), mimeType: "text/html;profile=mcp-app" }),

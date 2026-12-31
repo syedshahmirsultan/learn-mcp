@@ -45,6 +45,7 @@
     "eval:retrieval": "node --env-file=.env.dev --env-file-if-exists=.env.workers-ai scripts/eval-retrieval.ts",
     "evals": "node --env-file=.dev.vars scripts/evals.ts",
     "evals:gate": "node --env-file-if-exists=.dev.vars scripts/evals.ts --gate",
+    "eval:dashboard": "node scripts/dashboard-eval.ts",
     "oracle": "node scripts/oracle.ts",
     "traffic": "node scripts/traffic.ts",
     "embed:step-19": "node --env-file=.env.step-19 --env-file-if-exists=.env.workers-ai scripts/embed.ts",

@@ -43,11 +43,11 @@ export function registerGetSalesSummary(server: McpServer, ctx: TenantContext): 
     {
       title: "Summarize sales",
       description:
-        "SEE TOTALS, TRENDS AND RANKINGS AS A CHART: shows the user a bar chart of their company's sales totals, grouped by month, product or customer. " +
-        "Pick this when the user asks how sales are going or wants to compare: 'chart revenue by month this year', 'how did sales trend since March?', 'which products sell best?', 'who are our top customers?', 'plot sales per customer for Q2'. " +
+        "SEE ONE TREND OR RANKING AS A CHART: shows the user one bar chart of their company's sales totals, grouped by month, product or customer. " +
+        "Pick this when one chart answers the question: 'chart revenue by month this year', 'how did sales trend since March?', 'which products sell best?', 'who are our top customers?', 'plot sales per customer for Q2'. " +
         "groupBy month = a trend over time (orders and revenue per month, in calendar order); groupBy product = a ranking by revenue with units; groupBy customer = a ranking by revenue with orders. " +
         "Returns the overall totals for the range and at most limit rows (products and customers highest revenue first; months from the start of the range), plus the number of groups, so a long range still fits. " +
-        "Not for listing individual orders (use list_orders, a table) or entering an order (use open_order_form). " +
+        "Not for several figures on one screen, a comparison with an earlier period, or a period such as last quarter (use show_dashboard). Not for listing individual orders (use list_orders, a table) or entering an order (use open_order_form). " +
         "In clients that show apps the user sees the chart: pick the grouping that answers the question, and add your own one- or two-sentence reading of it rather than repeating the numbers.",
       inputSchema: z.strictObject({
         groupBy: z.enum(GROUPING_NAMES).describe("Group totals by month, product or customer."),

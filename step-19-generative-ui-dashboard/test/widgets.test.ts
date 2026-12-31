@@ -32,6 +32,10 @@ describe("widget build", () => {
 const WIDGETS = [
   { tool: "list_orders", name: "orders-table" },
   { tool: "get_sales_summary", name: "sales-chart" },
+  { tool: "show_dashboard", name: "dashboard" },
+  { tool: "answer_business_question", name: "answer-table" },
+  { tool: "view_draft", name: "draft-summary" },
+  { tool: "get_import_status", name: "import-status" },
   { tool: "open_order_form", name: "order-form" },
   { tool: "generate_sales_report", name: "task-status" },
   { tool: "start_sales_report", name: "task-status" },
@@ -97,15 +101,17 @@ describe("OrdersTable payload", () => {
   });
 });
 
-describe("the model can tell the three widgets apart", () => {
-  // Each widget tool says when to pick it and points to the other two, so
+describe("the model can tell the widgets apart", () => {
+  // Each widget tool says when to pick it and points to the others, so
   // "show me orders", "chart my sales" and "enter an order" each land on one.
   const routes: Record<string, string[]> = {
     list_orders: ["SEE INDIVIDUAL ORDERS", "get_sales_summary", "open_order_form"],
-    get_sales_summary: ["AS A CHART", "list_orders", "open_order_form"],
+    get_sales_summary: ["AS A CHART", "show_dashboard", "list_orders", "open_order_form"],
+    show_dashboard: ["ON ONE SCREEN", "get_sales_summary", "list_orders", "last quarter"],
     open_order_form: ["ENTER A NEW ORDER", "create_order", "list_orders", "get_sales_summary"],
     create_order: ["open_order_form"],
-    answer_business_question: ["get_sales_summary", "list_orders"],
+    answer_business_question: ["get_sales_summary", "show_dashboard", "list_orders"],
+    view_draft: ["submit_draft", "list_orders"],
   };
   it("each description names when to use it and the alternatives", async () => {
     const result = await everyTool();

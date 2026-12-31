@@ -133,6 +133,10 @@ describe("data matrix: every tool and resource, as company A", () => {
     ...GROUPING_NAMES.map(
       (g) => [`get_sales_summary ${g}`, "get_sales_summary", { groupBy: g, limit: 50 }, (r: any) => expect(r.structuredContent.total).toEqual({ orders: 119, revenue: 1127970 })] as [string, string, object, (r: any) => void],
     ),
+    ["show_dashboard", "show_dashboard", { from: "2000-01-01", to: "2025-12-31", parts: [{ kind: "kpi", metric: "revenue" }, { kind: "chart", by: "customer", limit: 10 }, { kind: "table", of: "orders", limit: 20 }] }, (r) => {
+      expect(r.structuredContent.parts[0].value).toBe(1127970);
+      expect(r.structuredContent.parts[2].matching).toEqual({ orders: 119, revenue: 1127970 });
+    }],
     ["create_order with B's customer", "create_order", { customerEmail: B_EMAIL, items: [{ product: "Stapler Heavy Duty", quantity: 1 }] }, (r) =>
       expect(r.content[0].text).toContain("No customer with the email")],
     ["create_order with B's product", "create_order", { customerEmail: "ayesha@khanstationers.pk", items: [{ product: B_PRODUCT, quantity: 1 }] }, (r) =>

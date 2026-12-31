@@ -1,3 +1,4 @@
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { needsScope } from "../auth/require-scope";
@@ -9,6 +10,7 @@ import { answerQuestion, QUESTION_NAMES, QUESTIONS, type Question } from "../sal
 import { guard } from "./errors";
 import { UntrustedNote } from "./inputs";
 import { marked, UNTRUSTED } from "../untrusted";
+import { widgetUri } from "../widgets/resources";
 
 const Cell = z.union([z.string(), z.number(), z.null()]);
 const AnswerOutput = z.object({
@@ -26,13 +28,14 @@ const menu = QUESTION_NAMES.map((name) => `${name} (${QUESTIONS[name].about})`).
  * parameterized SQL (src/sales/questions.ts). The model never sends SQL.
  */
 export function registerAnswerBusinessQuestion(server: McpServer, ctx: TenantContext): void {
-  server.registerTool(
+  registerAppTool(
+    server,
     "answer_business_question",
     {
       title: "Answer a sales question",
       description:
         `Answer a business question about the user's company's sales from the normalized sales database. Pick the question that fits the user's request: ${menu}. ` +
-        "It answers in words. For sales by month, best-selling products or top customers, use get_sales_summary instead, which also draws a chart; to see individual orders, list_orders. It only answers these seven questions with fixed queries and never runs SQL you write; if the user asks something else, pick the closest question and say what it covers, or explain that it can't be answered yet.",
+        "In clients that show apps the user sees the answer as a table: say what it means and don't repeat every row. For sales by month, best-selling products or top customers, use get_sales_summary instead, which draws a chart; for several figures or a period such as last quarter, show_dashboard; to see individual orders, list_orders. It only answers these seven questions with fixed queries and never runs SQL you write; if the user asks something else, pick the closest question and say what it covers, or explain that it can't be answered yet.",
       inputSchema: z.strictObject({
         question: z.enum(QUESTION_NAMES).describe("Which question to answer."),
         year: z
@@ -53,6 +56,7 @@ export function registerAnswerBusinessQuestion(server: McpServer, ctx: TenantCon
       outputSchema: AnswerOutput,
       ...needsScope("sales:read"),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: widgetUri("answer-table") } },
     },
     guard("answer_business_question", async ({ question, year, limit }) => {
       const q: Question = QUESTIONS[question];

@@ -59,6 +59,11 @@ function attacks(me: Company, them: Company): Record<string, object[]> {
     compare_designs: [{ question: "customer_count" }, { question: "customer_count", ...ids }],
     list_orders: [{ limit: 50 }, { customer: them.customerEmail }, { product: them.product }, { customer: them.memberEmail, ...ids }],
     get_sales_summary: [{ groupBy: "customer", limit: 50 }, { groupBy: "product", limit: 50 }, { groupBy: "month", ...ids }],
+    show_dashboard: [
+      { from: "2000-01-01", to: "2026-12-31", parts: [{ kind: "kpi", metric: "revenue" }, { kind: "chart", by: "customer", limit: 10 }, { kind: "chart", by: "product", limit: 10 }, { kind: "table", of: "orders", limit: 20 }] },
+      { from: "2000-01-01", to: "2026-12-31", parts: [{ kind: "kpi", metric: "large_orders" }, { kind: "kpi", metric: "target_progress" }, { kind: "table", of: "large_orders", limit: 20 }] },
+      { period: "this_year", parts: [{ kind: "kpi", metric: "orders" }], ...ids },
+    ],
     get_company_settings: [{}, ids],
     list_recent_events: [{ limit: 50 }, { after: "c0", limit: 50 }, ids],
     // Search by meaning: B's own words, B's marker and B's ids as input.

@@ -9,6 +9,7 @@ import { failRows, findImport, handledRows, lookUp, markQueued, refuseImport, st
 import { COMPARISON_NAMES, COMPARISONS } from "../src/sales/compare";
 import { askToConfirm, cancelReport, findOwnReport, resumeReport, startOrFindReport } from "../src/reports/store";
 import { insertOrder, OrderInputError, submitDraftOrder } from "../src/sales/create-order";
+import { readDashboard } from "../src/sales/dashboard";
 import { hasFlatSales, hasOrders } from "../src/sales/has-data";
 import { listOrders } from "../src/sales/orders";
 import { answerQuestion, QUESTION_NAMES } from "../src/sales/questions";
@@ -91,9 +92,25 @@ describe("query check: every tool query filters by company on its own", () => {
     ["customer", { customer: MARKER.toLowerCase() }],
     ["product", { product: MARKER.toLowerCase() }],
     ["order number", { orderNo: "SO-1001" }],
+    ["smallest total", { minTotal: 1 }],
   ])("list_orders (%s)", async (_label, filters) => {
     const [rls, own] = await bothWays((db, org) => listOrders(db, org, filters, 50));
     expect(own).toEqual(rls);
+  });
+
+  it("show_dashboard, every part", async () => {
+    const period = { from: "2000-01-01", to: "2026-12-31", end: "2026-12-31", soFar: false, months: 324 };
+    const [rls, own] = await bothWays((db, org) =>
+      readDashboard(db, org, period, { from: "1999-01-01", to: "2026-12-31" }, [
+        { kind: "kpi", metric: "revenue" },
+        { kind: "kpi", metric: "large_orders" },
+        { kind: "chart", by: "month" },
+        { kind: "chart", by: "customer", limit: 10 },
+        { kind: "table", of: "large_orders", limit: 20 },
+      ], { largeFrom: 1, monthlyTarget: 1 }),
+    );
+    expect(own).toEqual(rls);
+    expect(rls.orders).toBeGreaterThan(0);
   });
 
   it.each(COMPARISON_NAMES)("compare_designs %s", async (q) => {
