@@ -1,4 +1,0 @@
-/* The order's lines. Everything else is in parts/parts.css. */
-.lines { display: grid; gap: 6px; justify-items: start; }
-.line { display: grid; grid-template-columns: 1fr 90px 34px; gap: 6px; width: 100%; }
-.remove { padding: 0; }

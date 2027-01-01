@@ -5,6 +5,7 @@ import { mcp } from "@better-auth/mcp";
 import { cimd } from "@better-auth/cimd";
 import { fetchClientMetadataResource } from "./cimd-fetch";
 import { LOGIN_PAGE, CONSENT_PAGE, COMPANY_PAGE } from "./pages";
+import { asCompanyRole, PLUGIN_ROLES, type CompanyRole } from "./roles";
 import { SCOPES, SIGN_IN_SCOPES } from "./scopes";
 import { oneLine } from "../untrusted";
 
@@ -25,9 +26,6 @@ export interface AuthSettings {
 /** The MCP endpoint is the protected resource; tokens are minted for it alone. */
 export const mcpResource = (baseURL: string) => `${baseURL.replace(/\/$/, "")}/mcp`;
 
-/** Roles inside a company. The organization plugin also has "owner"; we never hand it out. */
-export type CompanyRole = "admin" | "member";
-
 /** The user's role in one company, or null if they aren't a member of it. */
 export async function roleInCompany(
   db: D1Database | undefined,
@@ -40,7 +38,7 @@ export async function roleInCompany(
     .bind(userId, orgId)
     .first<{ role: string }>();
   if (!row) return null;
-  return row.role === "admin" ? "admin" : "member";
+  return asCompanyRole(row.role);
 }
 
 /**
@@ -68,7 +66,7 @@ export const BROWSER_COMPANY_ROUTES: ReadonlySet<string> = new Set([
 
 export function createAuth({ db, baseURL, secret }: AuthSettings) {
   const auth = betterAuth({
-    appName: "Stockroom sales (learn-mcp step 21)",
+    appName: "Stockroom Inventory (learn-mcp step 21)",
     // Where Better Auth lives on the internet. Issuer, cookies, redirects and
     // the discovery documents are all built from it, so it must be the URL
     // clients actually use (BETTER_AUTH_URL; .dev.vars overrides it locally).
@@ -78,7 +76,7 @@ export function createAuth({ db, baseURL, secret }: AuthSettings) {
     basePath: "/api/auth",
     secret,
     // Better Auth reads a D1 binding directly (it wraps it in Kysely's SQLite
-    // dialect). Only sign-in data lives here; sales data lives in Neon.
+    // dialect). Only sign-in data lives here; the business data lives in Neon.
     database: db,
 
     // Email and password sign-in: no extra provider accounts or secrets.
@@ -133,7 +131,7 @@ export function createAuth({ db, baseURL, secret }: AuthSettings) {
         create: {
           before: async (user) => cleanName(user),
           // Every user belongs to a company: the first sign-up creates a
-          // personal one with the user as its admin.
+          // personal one with the user as its manager.
           after: async (user) => {
             await auth.api.createOrganization({
               body: {
@@ -161,13 +159,14 @@ export function createAuth({ db, baseURL, secret }: AuthSettings) {
         // The personal company is created for the user by the hook above, so
         // users can't create more companies themselves (yet).
         allowUserToCreateOrganization: false,
-        // Whoever a company is created for becomes its admin, not "owner":
-        // this bootcamp uses exactly two roles, member and admin.
-        creatorRole: "admin",
+        // Exactly two roles, staff and manager (./roles.ts). Whoever a company
+        // is created for becomes its first manager, not the plugin's "owner".
+        ...PLUGIN_ROLES,
+        creatorRole: "manager",
         // Accepting an invitation (on /accept-invitation) needs a signed-in
         // user whose VERIFIED email matches the invitation. The server sends
         // no email, so this is the only proof that the person signing in
-        // owns the invited address (see TENANCY.md).
+        // owns the invited address (see SECURITY.md).
         requireEmailVerificationOnInvitation: true,
       }),
 

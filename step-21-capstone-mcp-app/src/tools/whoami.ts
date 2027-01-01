@@ -1,12 +1,13 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { needsScope } from "../auth/require-scope";
+import { COMPANY_ROLES } from "../auth/roles";
 import type { TenantContext } from "../tenant";
 
 const WhoAmIOutput = z.object({
   userId: z.string().describe("Your user ID."),
   orgId: z.string().describe("The ID of the company this connection is for."),
-  role: z.enum(["admin", "member"]).describe("Your role in that company, checked on this request."),
+  role: z.enum(COMPANY_ROLES).describe("Your role in that company, checked on this request."),
   tier: z.enum(["shared", "dedicated"]).describe("Where the company's data lives: shared tables, or its own database."),
 });
 
@@ -21,10 +22,10 @@ export function registerWhoAmI(server: McpServer, ctx: TenantContext): void {
     {
       title: "Who am I",
       description:
-        "Show which user this connection signs in as, which company it is for, the user's current role there (admin or member) and the company's data tier. Use this when the user asks who they are signed in as or which company they are working in.",
+        "Show which user this connection signs in as, which company it is for, the user's current role there (staff or manager) and the company's data tier. Use this when the user asks who they are signed in as or which company they are working in.",
       inputSchema: z.strictObject({}),
       outputSchema: WhoAmIOutput,
-      ...needsScope("sales:read"),
+      ...needsScope("inventory:read"),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async () => ({

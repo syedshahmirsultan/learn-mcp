@@ -17,7 +17,7 @@
 #   - Whether an allowed file does the right thing. src/db/tenant.ts may set the
 #     tenant; that it sets the RIGHT one is for the tenancy tests.
 #   - A query without its own org_id filter (test/query-check.test.ts does that).
-#   - A Postgres driver, KV method or secret with a name not listed below.
+#   - A Postgres driver, KV binding or secret with a name not listed below.
 #   - Input fields hidden behind another name, such as "owner". The names in the
 #     real tool list are checked by test/architecture.test.ts.
 #   - scripts/ and db/: they run on your computer, not in the Worker.
@@ -33,7 +33,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.." || { echo "FAIL  can't open the step's fo
 failures=0
 rules=0
 # What the model or the host reaches directly.
-FRONT="src/tools src/resources src/prompts src/skills src/widgets"
+FRONT="src/tools src/widgets"
 Q="[\"'\`]"
 
 broken() { echo "FAIL  $1"; echo "      the check itself can't run: $2"; failures=$((failures + 1)); }
@@ -98,11 +98,11 @@ rule "1a only src/db/client.ts imports the Postgres driver as code" \
   "src/db/client.ts" "$TYPES_ONLY"
 rule "1b only src/db/tenant.ts opens a transaction, sets the tenant or changes the role" \
   "src" "set_config|$Q *($SQL)\b|query\($Q *(begin|commit|rollback|start transaction|savepoint)\b|^ *($SQL) *[;$Q]|SET +(LOCAL|SESSION|ROLE)\b|RESET +ROLE" 'await db.query("BEGIN");' \
-  "src/db/tenant.ts src/evals/run-retrieval.ts"
+  "src/db/tenant.ts"
 rule "1c no server code imports src/evals" \
-  "src" "$Q\.\.?/([^\"'\`]*/)?evals/" 'import { x } from "../evals/run-retrieval";'
+  "src" "$Q\.\.?/([^\"'\`]*/)?evals/" 'import { x } from "../evals/pass-rate";'
 
-# --- Rule 2: names of KV keys and Durable Objects ---
+# --- Rule 2: names of Durable Objects ---
 rule "2a only src/tenant/context.ts writes a name that starts with org:" \
   "src" "${Q}org:" 'const key = `org:${orgId}:settings`;' \
   "src/tenant/context.ts"
@@ -112,12 +112,8 @@ rule "2b only src/state/index.ts opens a Durable Object" \
 rule "2c Durable Object names come from the tenant helpers" \
   "src/state" "\b(getByName|idFromName|idFromString|newUniqueId)\(" 'objects.getByName(name)' \
   "" "getByName\((tenantObjectName\(ctx\)|tenantKey\(ctx, \"[a-z]+\"\))\)"
-rule "2d only src/company/settings.ts uses the KV cache" \
-  "src" "\bSETTINGS_CACHE\b|\bKVNamespace\b" 'await env.SETTINGS_CACHE.get("x")' \
-  "src/company/settings.ts"
-rule "2e KV keys come from the tenant helpers" \
-  "src/company" "SETTINGS_CACHE|\bkey = " 'await env.SETTINGS_CACHE.get("x")' \
-  "" "SETTINGS_CACHE\.(get|put|delete)\((key\b|tenantKey\(ctx, )|\bkey = tenantKey\(ctx, "
+rule "2d no server code uses KV" \
+  "src" "\bKVNamespace\b|\benv\.[A-Z_]*(CACHE|KV)\b" 'await env.SETTINGS_CACHE.get("x")'
 
 # --- Rule 3: secrets ---
 rule "3a each secret is read only where it is used" \
@@ -126,17 +122,17 @@ rule "3a each secret is read only where it is used" \
 rule "3b only src/db/router.ts and src/db/tenant.ts read a connection string" \
   "src" "\.connectionString\b|\bHYPERDRIVE" 'env.HYPERDRIVE.connectionString' \
   "src/db/router.ts src/db/tenant.ts"
-rule "3c tools, resources, prompts, skills and widgets never read env" \
+rule "3c tools and widgets never read env" \
   "$FRONT" "\benv\b|cloudflare:workers" 'import { env } from "cloudflare:workers";'
 
 # --- Rule 4: which folder may import which ---
-rule "4a tools, resources, prompts, skills and widgets reach data only through src/db/tenant" \
+rule "4a tools and widgets reach data only through src/db/tenant" \
   "$FRONT" "$DRIVER|$Q\.\.?/([^\"'\`]*/)?db(/|$Q)" 'import { withDb } from "../db/client";' \
   "" "$Q\.\./db/tenant$Q"
-rule "4b src/sales imports neither src/db nor src/tools" \
-  "src/sales" "$Q\.\.?/([^\"'\`]*/)?(db|tools)(/|$Q)" 'import { forTenant } from "../db/tenant";'
+rule "4b src/inventory imports neither src/db nor src/tools" \
+  "src/inventory" "$Q\.\.?/([^\"'\`]*/)?(db|tools)(/|$Q)" 'import { forTenant } from "../db/tenant";'
 rule "4c src/db and src/tenant import no feature" \
-  "src/db src/tenant" "$Q\.\.?/([^\"'\`]*/)?(tools|resources|prompts|skills|widgets|sales)(/|$Q)" 'import { x } from "../sales/orders";'
+  "src/db src/tenant" "$Q\.\.?/([^\"'\`]*/)?(tools|widgets|company|inventory)(/|$Q)" 'import { x } from "../company/settings";'
 rule "4d the browser's widgets import nothing from src" \
   "widgets" "$Q\.\.?/([^\"'\`]*/)?src/" 'import { x } from "../../src/redact";'
 rule "4e only src/server.ts imports a tool; others may import src/tools/errors" \
@@ -144,8 +140,8 @@ rule "4e only src/server.ts imports a tool; others may import src/tools/errors" 
   "src/server.ts" "$Q\.\./tools/errors$Q"
 
 # --- Rule 5: no company or user ID as input ---
-rule "5  no tool, resource or prompt declares a company or user ID field" \
-  "src/tools src/resources src/prompts" "\b(org|user|company|tenant|organi[sz]ation)(_id|Id|ID)s?$Q?\??: *(z\b|[A-Z])" 'orgId: z.string(),' \
+rule "5  no tool declares a company or user ID field" \
+  "src/tools" "\b(org|user|company|tenant|organi[sz]ation)(_id|Id|ID)s?$Q?\??: *(z\b|[A-Z])" 'orgId: z.string(),' \
   "src/tools/whoami.ts"
 
 echo

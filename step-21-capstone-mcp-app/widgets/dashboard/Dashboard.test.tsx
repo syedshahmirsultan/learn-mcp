@@ -1,8 +1,7 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { hostSends, resetHost } from "../shared/fake-host";
-import { money } from "../shared/format";
-import { Dashboard, type DashboardResult } from "./Dashboard";
+import { hostSends, resetHost, sendMessage } from "../shared/fake-host";
+import { Dashboard } from "./Dashboard";
 
 vi.mock("../shared/use-widget", async () => (await import("../shared/fake-host")).fakeUseWidget);
 
@@ -10,64 +9,56 @@ beforeEach(() => {
   cleanup();
   resetHost();
 });
-const text = () => document.body.textContent!;
-const revenue = { kind: "kpi" as const, metric: "revenue", title: "Revenue", format: "money" as const, value: 900, previous: 600, change: 0.5, message: null };
-const months = { kind: "chart" as const, by: "month" as const, from: "2026-07-01", to: "2026-09-30", groups: 3, rows: [{ month: "2026-07", orders: 1, revenue: 900 }], message: null };
-const orders = {
-  kind: "table" as const, of: "large_orders" as const, matching: { orders: 7, revenue: 5000 }, message: null,
-  orders: [{ order_no: "SO-1", order_date: "2026-07-02", customer: "Ayesha Khan", city: "Lahore", products: "Green Tea", lines: 1, units: 2, total: 900 }],
+
+const cardOf = (name: string, title: string, value: number, format = "count") => ({ name, title, value, format, note: null });
+const overview = {
+  currency: "PKR",
+  days: 30,
+  cards: [cardOf("stock_value", "Stock value at cost", 70165, "money"), cardOf("low_items", "Low items", 2), cardOf("late_orders", "Late orders", 1)],
+  most_used: [{ product_id: 1, name: "Basmati rice", size: "", unit: "kg", quantity: 18.5 }],
+  low_list: null,
+  open_order_list: null,
 };
-const screenOf = (parts: DashboardResult["parts"], more: Partial<DashboardResult> = {}): DashboardResult => ({
-  period: { from: "2026-07-01", to: "2026-09-30", label: "Jul to Sep 2026", so_far: false },
-  compared_with: { from: "2026-04-01", to: "2026-06-30", label: "Apr to Jun 2026" },
-  currency: "PKR", notes: [], parts, ...more,
-});
+const text = () => document.body.textContent!.replaceAll("\u00a0", " ");
+const buttons = () => screen.queryAllByRole("button").map((b) => b.textContent);
 
 describe("Dashboard", () => {
-  it("shows cards, then charts, then the table, in whatever order they were asked for", () => {
-    hostSends({ result: screenOf([orders, months, revenue]) });
+  it("shows the figures, with money in the company's currency and goods in their own unit", () => {
+    hostSends({ result: overview });
     render(<Dashboard />);
-    const at = ["▲ up", "Revenue by month", "Large orders"].map((part) => text().indexOf(part));
-    expect(at.every((i) => i >= 0)).toBe(true);
-    expect([...at].sort((a, b) => a - b)).toEqual(at);
-    expect(text()).toContain("Sales, Jul to Sep 2026");
-    expect(text()).toContain(`PKR ${money.format(900)}`);
-    expect(text()).toContain("from Apr to Jun 2026");
-    expect(text()).toContain("7 in all");
+    expect(text()).toContain("PKR 70,165.00");
+    expect(text()).toContain("Used most, last 30 days");
+    expect(text()).toContain("18.5 kg");
+    expect(text()).not.toContain("PKR 18.50");
   });
 
-  it("marks a running period, and shows how far the target is", () => {
-    const target = { ...revenue, metric: "target_progress", title: "Sales target", format: "percent" as const, value: 0.62, previous: null, change: null, message: "372,000 of 600,000" };
-    hostSends({ result: screenOf([target], { period: { from: "2026-12-01", to: "2026-12-30", label: "1 Dec to 30 Dec 2026, so far", so_far: true } }) });
-    render(<Dashboard />);
-    expect(text()).toContain("Sales target, so far");
-    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("62");
-    expect(text()).toContain("372,000 of 600,000");
-  });
-
-  it("says why a card has no figure, and why a period is empty", () => {
-    hostSends({
-      result: screenOf(
-        [{ ...revenue, metric: "large_orders", title: "Large orders", format: "count", value: null, previous: null, change: null, message: "No large-order amount is set." }, { ...months, rows: [], message: "No sales in this period." }],
-        { notes: ["No orders in this period. Your newest order is from 2025-12-30."] },
-      ),
-    });
-    render(<Dashboard />);
-    for (const words of ["No large-order amount is set.", "No sales in this period.", "Your newest order is from 2025-12-30."]) expect(text()).toContain(words);
-    expect(document.querySelector("svg")).toBeNull();
-  });
-
-  it("shows zero as zero, and no currency when the company has none", () => {
-    hostSends({ result: screenOf([{ ...revenue, value: 0 }], { currency: null }) });
-    render(<Dashboard />);
-    expect(document.querySelector(".kpi-value")?.textContent).toBe(money.format(0));
-  });
-
-  it("says what it is waiting for, or what went wrong", () => {
+  it("offers the next screen only when there is something to do there", async () => {
+    hostSends({ result: overview });
     const { rerender } = render(<Dashboard />);
-    expect(text()).toBe("Loading the dashboard…");
-    hostSends({ toolError: "Give either period, or both from and to." });
+    expect(buttons()).toEqual(["Show what is low", "Reorder what is low", "Show late orders"]);
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Show what is low" })));
+    expect(sendMessage).toHaveBeenCalledWith({ role: "user", content: [{ type: "text", text: "Show me the products that are low." }] });
+    hostSends({ result: { ...overview, cards: overview.cards.map((c) => ({ ...c, value: 0 })) } });
     rerender(<Dashboard />);
-    expect(text()).toBe("Give either period, or both from and to.");
+    expect(buttons()).toEqual([]);
+  });
+
+  it("lists what to count, and how old each count is", () => {
+    const spray = { product_id: 3, name: "Ironing spray", size: "500 ml", unit: "bottle", on_hand: 7, last_counted: null };
+    hostSends({ result: { ...overview, cards: [], most_used: null, count_list: { products: [spray], total: 12 } } });
+    const { rerender } = render(<Dashboard />);
+    expect(text()).toContain("12 not counted in 7 days, showing 1.");
+    expect(screen.getAllByRole("row")[1].textContent).toBe("Ironing spray, 500 ml7 bottlesNever");
+    hostSends({ result: { ...overview, count_list: { products: [], total: 0 } } });
+    rerender(<Dashboard />);
+    expect(text()).toContain("Everything was counted in the last 7 days.");
+  });
+
+  it("shows only the parts it was sent, and says when a list is empty", () => {
+    hostSends({ result: { ...overview, cards: [], most_used: null, low_list: { products: [], total: 0 }, open_order_list: { orders: [], total: 0 } } });
+    render(<Dashboard />);
+    expect(text()).toContain("Nothing is low.");
+    expect(text()).toContain("No order is open.");
+    expect(text()).not.toContain("Used most");
   });
 });

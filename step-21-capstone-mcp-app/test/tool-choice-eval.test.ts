@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
-import set from "../evals/prompts.json";
 import { judge, type EvalPrompt } from "../src/evals/tool-choice";
-import { widgetUri } from "../src/widgets/resources";
-import { rpc } from "./rpc";
 
-const prompts = set.prompts as EvalPrompt[];
-const prompt = (expect: EvalPrompt["expect"], more: Partial<EvalPrompt> = {}): EvalPrompt => ({ id: 0, who: "rep", prompt: "", widget: null, expect, ...more });
+const prompt = (expect: EvalPrompt["expect"], more: Partial<EvalPrompt> = {}): EvalPrompt => ({ id: 0, who: "staff", prompt: "", widget: null, expect, ...more });
+// Made-up tool names: this tests the judge, not the server.
 const readOnly = new Set(["list_orders", "view_draft"]);
 
 describe("judge", () => {
@@ -38,24 +35,5 @@ describe("judge", () => {
   it("knows when no tool is right", () => {
     expect(judge(prompt({ tool: null }), [], readOnly).pass).toBe(true);
     expect(judge(prompt({ tool: null }), [{ name: "list_orders", input: {} }], readOnly).pass).toBe(false);
-  });
-});
-
-describe("evals/prompts.json", () => {
-  it("fits the tools this server really has", async () => {
-    const { tools } = (await rpc(1, "tools/list", {})).result as { tools: { name: string; inputSchema: { properties?: object }; annotations?: { readOnlyHint?: boolean }; _meta?: { ui?: { resourceUri?: string } } }[] };
-    const byName = new Map(tools.map((t) => [t.name, t]));
-    expect(prompts.map((p) => p.id)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
-
-    for (const p of prompts) {
-      for (const name of [p.expect.tool, p.then, ...(p.alsoFine ?? [])]) if (name) expect(byName.has(name), `prompt ${p.id}: ${name}`).toBe(true);
-      const tool = p.expect.tool ? byName.get(p.expect.tool)! : undefined;
-      expect(Object.keys(tool?.inputSchema.properties ?? {}), `prompt ${p.id}`).toEqual(expect.arrayContaining(Object.keys(p.expect.args ?? {})));
-      expect(tool?._meta?.ui?.resourceUri ?? null, `prompt ${p.id}: widget`).toBe(p.widget && widgetUri(p.widget));
-      // The connector really runs these, so they must not change anything.
-      if (p.live) expect(tool?.annotations?.readOnlyHint, `prompt ${p.id}`).toBe(true);
-      const changes = [p.expect.tool, p.then].some((name) => name && !byName.get(name)!.annotations?.readOnlyHint);
-      expect(p.writes ?? false, `prompt ${p.id}: writes`).toBe(changes);
-    }
   });
 });

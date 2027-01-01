@@ -1,10 +1,10 @@
 import type { ServerContext } from "@modelcontextprotocol/server";
+import { InventoryError } from "../inventory/common";
 import { userState } from "../state";
-import { SEARCH_LIMIT, WRITE_LIMIT } from "../state/user-state";
+import { WRITE_LIMIT } from "../state/user-state";
 import { currentCall, noteError } from "../observe/current-call";
 import { describeError } from "../redact";
 import type { TenantContext } from "../tenant";
-import type { TenantEnvelope } from "../tenant/context";
 
 /**
  * Tool errors the model can act on.
@@ -34,7 +34,7 @@ export function toolError(text: string) {
  * 2. Its message can't promise "nothing was
  * changed": if the connection broke just as COMMIT was sent, the write may
  * have been saved. So it tells the model to check before trying again,
- * instead of retrying blindly and creating the same order twice.
+ * instead of retrying blindly and recording the same thing twice.
  */
 export function guardWrite<A, R>(
   ctx: Pick<TenantContext, "orgId" | "userId">,
@@ -53,31 +53,19 @@ export function guardWrite<A, R>(
       }
     } catch (err) {
       logFailure(tool, err);
-      return toolError(`${tool} could not start just now, so nothing was changed. Wait a moment and try once more; if it fails again, tell the user the sales service is unavailable.`);
+      return toolError(`${tool} could not start just now, so nothing was changed. Wait a moment and try once more; if it fails again, tell the user that Stockroom is unavailable.`);
     }
     try {
       return await handler(args, call);
     } catch (err) {
+      // Refused on purpose, and the transaction was undone: say why.
+      if (err instanceof InventoryError) return toolError(err.message);
       logFailure(tool, err);
       return toolError(
-        `${tool} could not reach the database just now, so it may or may not have been saved. Do NOT simply call ${tool} again: first use ${checkWith} to check whether it was saved, and only retry if it wasn't. If it keeps failing, tell the user the sales service is unavailable.`,
+        `${tool} could not reach the database just now, so it may or may not have been saved. Do NOT simply call ${tool} again: first use ${checkWith} to check whether it was saved, and only retry if it wasn't. If it keeps failing, tell the user that Stockroom is unavailable.`,
       );
     }
   };
-}
-
-/**
- * Like guard, for a tool that searches with the AI model. Its quota is shared
- * by every company, so a search has a smaller limit than other reads.
- */
-export function guardSearch<A, R>(ctx: Pick<TenantContext, "orgId" | "userId">, tool: string, handler: (args: A) => Promise<R>) {
-  return guard(tool, async (args: A) => {
-    const limit = await userState(ctx).takeCalls("search");
-    if (limit.allowed) return handler(args);
-    return toolError(
-      `Rate limit reached: at most ${SEARCH_LIMIT} searches are allowed per user per minute. Nothing was searched. Try ${tool} again in ${limit.retryAfterSeconds} second${limit.retryAfterSeconds === 1 ? "" : "s"}, not sooner. Other tools still work.`,
-    );
-  });
 }
 
 /**
@@ -90,9 +78,10 @@ export function guard<A, R>(tool: string, handler: (args: A) => Promise<R>) {
     try {
       return await handler(args);
     } catch (err) {
+      if (err instanceof InventoryError) return toolError(err.message);
       logFailure(tool, err);
       return toolError(
-        `${tool} could not reach the database just now. This tool only reads, so nothing was changed. Wait a moment and try once more; if it fails again, tell the user the sales service is unavailable.`,
+        `${tool} could not reach the database just now. This tool only reads, so nothing was changed. Wait a moment and try once more; if it fails again, tell the user that Stockroom is unavailable.`,
       );
     }
   };
@@ -100,11 +89,10 @@ export function guard<A, R>(tool: string, handler: (args: A) => Promise<R>) {
 
 /**
  * Logs a failure without any row data or secret (src/redact.ts), and leaves its
- * type for the tool call's own log line. The request ID joins the two. Work
- * outside a tool call, such as a queue message, passes its `ids` instead.
+ * type for the tool call's own log line. The request ID joins the two.
  */
-export function logFailure(tool: string, err: unknown, ids: Partial<TenantEnvelope> = {}): void {
+export function logFailure(tool: string, err: unknown): void {
   noteError(err);
-  const { orgId, userId, requestId = currentCall.getStore()?.requestId } = ids;
-  console.error(`${tool} failed`, { ...describeError(err), ...(orgId && { orgId }), ...(userId && { userId }), ...(requestId && { requestId }) });
+  const requestId = currentCall.getStore()?.requestId;
+  console.error(`${tool} failed`, { ...describeError(err), ...(requestId && { requestId }) });
 }

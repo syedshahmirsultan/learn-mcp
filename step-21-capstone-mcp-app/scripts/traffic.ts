@@ -9,8 +9,7 @@
  * same order from one split to the next, so that a Durable Object that has
  * moved to the new version stays there.
  *
- * It changes only which code runs. Databases, settings and messages in the
- * queues stay as they are.
+ * It changes only which code runs. Databases and settings stay as they are.
  */
 import { spawnSync } from "node:child_process";
 import { deployedEnvironment } from "../environments.ts";

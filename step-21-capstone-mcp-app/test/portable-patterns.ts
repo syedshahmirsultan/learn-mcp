@@ -1,4 +1,4 @@
-// Clients check our tool and event schemas with their own regex engine, not always
+// Clients check our tool schemas with their own regex engine, not always
 // JavaScript's. Python, for one, can't compile \p{...}, and ChatGPT then
 // appears to show no tools at all, so one bad pattern hides every tool.
 

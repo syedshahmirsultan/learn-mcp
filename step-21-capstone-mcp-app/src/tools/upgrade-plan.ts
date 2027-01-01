@@ -17,7 +17,7 @@ const Output = z.object({
 });
 
 /**
- * Admin-only: takes the user to Stripe's page to pay for a bigger plan.
+ * Managers only: takes the user to Stripe's page to pay for a bigger plan.
  *
  * NO PAYMENT HAPPENS HERE, and no card detail can: the tool has no input for
  * one, and never shows a form. An app that can open a link for the user gets
@@ -33,7 +33,7 @@ export function registerUpgradePlan(server: McpServer, ctx: TenantContext, authD
     {
       title: "Upgrade the plan",
       description:
-        "Take the user to the payment page for a bigger plan for their company: Pro or Team. Only company admins may do this; for anyone else it returns a 403 Forbidden error. " +
+        "Take the user to the payment page for a bigger plan for their company: Pro or Team. Only managers of the company may do this; for anyone else it returns a 403 Forbidden error. " +
         "Only call it when the user asks to upgrade, never because a limit was reached. If they don't say which plan, ask them. " +
         "The user pays on Stripe's own page in their browser. NEVER ask for or accept card details in the chat. " +
         "This doesn't change the plan: that happens once Stripe confirms the payment, usually within a minute. Check with get_my_plan, and don't say that the upgrade is done before it shows the new plan. " +
@@ -47,7 +47,7 @@ export function registerUpgradePlan(server: McpServer, ctx: TenantContext, authD
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     guardWrite(ctx, "upgrade_plan", "get_my_plan", async ({ plan }: { plan: (typeof PAID_PLANS)[number] }, call) => {
-      const forbidden = requiresRole(ctx, "admin");
+      const forbidden = requiresRole(ctx, "manager");
       if (forbidden) return toolError(forbidden);
       const { name, usd } = PLANS[plan];
 

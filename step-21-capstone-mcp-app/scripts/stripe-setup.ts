@@ -1,10 +1,14 @@
 /**
- * npm run stripe:setup       (run it yourself, in your own terminal)
+ * npm run stripe:setup -- staging       (run it yourself, in your own terminal)
+ * npm run stripe:setup -- production
  *
  * Makes what this step needs at Stripe, in TEST MODE:
  *   - two products, Pro and Team, with a monthly price (src/billing/plans.ts)
  *   - the settings of Stripe's customer page: change card, switch plan, cancel
- *   - the webhook endpoint of the production Worker
+ *   - the webhook endpoint of that environment's Worker
+ *
+ * Both environments share the two products and the customer page. Each has a
+ * webhook, and so a signing secret, of its own.
  *
  * It asks for your test key and doesn't show, save or print it. Run it as often
  * as you like: it looks first, and only adds or corrects what is missing.
@@ -14,10 +18,11 @@
 import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
 import Stripe from "stripe";
-import { ENVIRONMENTS } from "../environments.ts";
+import { deployedEnvironment } from "../environments.ts";
 import { PAID_PLANS, PLANS, PORTAL_APP, WEBHOOK_EVENTS, WEBHOOK_PATH } from "../src/billing/plans.ts";
 
-const base = ENVIRONMENTS.production.url;
+// First, so that a missing name stops it before it asks for the key.
+const { url: base, worker } = deployedEnvironment(process.argv[2]);
 
 const key = await askHidden("Paste your Stripe TEST secret key (sk_test_...), then press Enter. It stays hidden: ");
 if (!/^(sk|rk)_test_\w+$/.test(key)) {
@@ -31,7 +36,7 @@ try {
   for (const name of PAID_PLANS) prices.push({ product: PLANS[name].productId, prices: [await setUpPlan(name)] });
   await setUpPortal(prices);
   await setUpWebhook();
-  console.log("\nDone. Next: copy the webhook's signing secret at https://dashboard.stripe.com/test/webhooks");
+  console.log("\nDone. Next: copy the signing secret of this webhook at https://dashboard.stripe.com/test/webhooks");
 } catch (err) {
   // Stripe's message names the problem, such as a missing permission, and hides the key.
   console.error(`\nStripe refused: ${err instanceof Error ? err.message : String(err)}`);
@@ -40,7 +45,7 @@ try {
 
 async function setUpPlan(name: (typeof PAID_PLANS)[number]): Promise<string> {
   const plan = PLANS[name];
-  const details = { name: `Stockroom sales ${plan.name}`, description: `${plan.toolCalls} tool calls, ${plan.reportYears} report years and ${plan.importedRows} imported rows a month` };
+  const details = { name: `Stockroom Inventory ${plan.name}`, description: `${plan.toolCalls} tool calls a month` };
   const existing = await stripe.products.retrieve(plan.productId).catch((err) => {
     if (err instanceof Stripe.errors.StripeInvalidRequestError && err.code === "resource_missing") return null;
     throw err;
@@ -83,7 +88,7 @@ async function setUpWebhook(): Promise<void> {
   const ours = data.find((w) => w.url === url);
   if (ours) await stripe.webhookEndpoints.update(ours.id, { enabled_events: [...WEBHOOK_EVENTS], disabled: false });
   // The version this code was written for, whatever the account's own default is.
-  else await stripe.webhookEndpoints.create({ url, enabled_events: [...WEBHOOK_EVENTS], api_version: Stripe.API_VERSION as Stripe.WebhookEndpointCreateParams.ApiVersion, description: "learn-mcp-step-21: company plans" });
+  else await stripe.webhookEndpoints.create({ url, enabled_events: [...WEBHOOK_EVENTS], api_version: Stripe.API_VERSION as Stripe.WebhookEndpointCreateParams.ApiVersion, description: `${worker}: company plans` });
   console.log(`Webhook: ${url} (${ours ? "was there" : "made"})`);
 }
 

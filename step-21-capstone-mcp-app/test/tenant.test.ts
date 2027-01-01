@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   requiresRole,
   resolveTenant,
-  tenantEnvelope,
   tenantFromAuthInfo,
   tenantKey,
   tenantObjectName,
@@ -17,7 +16,7 @@ import { signUpTestUser } from "./auth";
 const ctx: TenantContext = {
   orgId: "org_A1",
   userId: "user_42",
-  role: "member",
+  role: "staff",
   tier: "shared",
   placement: { tier: "shared" },
   plan: "free",
@@ -56,21 +55,15 @@ describe("tenantObjectName", () => {
   });
 });
 
-describe("tenantEnvelope", () => {
-  it("carries exactly the company, user and request, and nothing else (no role)", () => {
-    expect(tenantEnvelope(ctx)).toEqual({ orgId: "org_A1", userId: "user_42", requestId: "req-1" });
-  });
-});
-
 describe("requiresRole", () => {
-  it("lets anyone do member things", () => {
-    expect(requiresRole(ctx, "member")).toBeNull();
+  it("lets anyone do staff things", () => {
+    expect(requiresRole(ctx, "staff")).toBeNull();
   });
-  it("refuses a member an admin action with a 403-style message", () => {
-    expect(requiresRole(ctx, "admin")).toMatch(/^403 Forbidden/);
+  it("refuses staff a manager's action with a 403-style message", () => {
+    expect(requiresRole(ctx, "manager")).toMatch(/^403 Forbidden/);
   });
-  it("lets an admin do admin things", () => {
-    expect(requiresRole({ ...ctx, role: "admin" }, "admin")).toBeNull();
+  it("lets a manager do a manager's things", () => {
+    expect(requiresRole({ ...ctx, role: "manager" }, "manager")).toBeNull();
   });
 });
 
@@ -79,7 +72,7 @@ describe("resolveTenant", () => {
     const user = await signUpTestUser();
     const result = await resolveTenant(env.AUTH_DB, { sub: user.userId, org_id: user.orgId }, "req-xyz");
     expect(result).toEqual({
-      ctx: { orgId: user.orgId, userId: user.userId, role: "admin", tier: "shared", placement: { tier: "shared" }, plan: "team", requestId: "req-xyz" },
+      ctx: { orgId: user.orgId, userId: user.userId, role: "manager", tier: "shared", placement: { tier: "shared" }, plan: "team", requestId: "req-xyz" },
     });
   });
 
@@ -105,9 +98,9 @@ describe("resolveTenant", () => {
 
   it("reads the role now, not when the token was made", async () => {
     const user = await signUpTestUser();
-    await env.AUTH_DB.prepare("UPDATE member SET role = 'member' WHERE userId = ?1").bind(user.userId).run();
+    await env.AUTH_DB.prepare("UPDATE member SET role = 'staff' WHERE userId = ?1").bind(user.userId).run();
     const result = await resolveTenant(env.AUTH_DB, { sub: user.userId, org_id: user.orgId });
-    expect(result).toMatchObject({ ctx: { role: "member" } });
+    expect(result).toMatchObject({ ctx: { role: "staff" } });
   });
 
   it("returns a frozen context, so no handler can change the company mid-request", async () => {

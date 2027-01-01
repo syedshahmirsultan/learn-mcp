@@ -8,10 +8,10 @@ export type { Placement } from "../tenant/context";
  * - Shared tier: the shared Hyperdrive config (HYPERDRIVE), the shared
  *   tables, kept apart by row-level security.
  * - Dedicated tier: the company's own Neon database, through its own
- *   Hyperdrive config, named in the tenants table (migration 0008).
+ *   Hyperdrive config, named in the tenants table (migration 0002).
  *
- * Only src/db/tenant.ts (forTenant) and the tenant module call this. Tools,
- * resources and prompts never do, so no tool knows which tier it is using:
+ * Only src/db/tenant.ts (forTenant) and the tenant module call this. Tools never
+ * do, so no tool knows which tier it is using:
  * they call forTenant(ctx, ...) and get a client for the right database.
  * Both tiers still set app.tenant_id per transaction, so row-level security
  * guards a dedicated database too, in case a company is ever routed wrong.
@@ -32,7 +32,7 @@ export function isDedicatedBinding(name: unknown): name is DedicatedBinding {
 
 /**
  * The Hyperdrive binding for a dedicated database, or undefined when the name
- * isn't on the list or this Worker was deployed without that binding (step 12
+ * isn't on the list or this Worker was deployed without that binding (step 21
  * is: see cloudflare.config.ts). Callers must refuse on undefined, never fall
  * back to the shared database.
  */

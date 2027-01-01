@@ -27,9 +27,9 @@ describe("Postgres connection (src/db/client.ts)", () => {
   it("a read-only transaction refuses writes", async () => {
     await expect(
       forTenant({ orgId: "demo", placement: { tier: "shared" } }, (db) =>
-        // orders is a table the connector MAY insert into, so the refusal
+        // company_settings is a table the connector MAY insert into, so the refusal
         // comes from the read-only transaction, not from a missing grant.
-        db.query("INSERT INTO orders (org_id, order_no, customer_id, order_date) VALUES ('demo', 'RO-1', 1, '2025-01-01')"),
+        db.query("INSERT INTO company_settings (org_id, currency, time_zone, updated_by) VALUES ('demo', 'PKR', 'UTC', 'x')"),
         { readOnly: true },
       ),
     ).rejects.toThrow(/read-only transaction/);

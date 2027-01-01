@@ -9,17 +9,23 @@ type Expected = unknown;
 
 export interface EvalPrompt {
   id: number;
-  who: "manager" | "rep";
+  who: "manager" | "staff";
   prompt: string;
   /** The call that should come first; tool null = answer without any tool. */
   expect: { tool: string | null; args?: Record<string, Expected> };
   alsoFine?: string[];
+  /** true: answering without a tool is right too. */
+  orNone?: boolean;
   then?: string;
+  /** The screen that should appear. null = none. */
   widget: string | null;
+  alsoWidgets?: (string | null)[];
   writes?: boolean;
   live?: boolean;
   /** For a live prompt: a word that the answer must hold. */
   answer?: string;
+  /** What a person checks in the real apps (scripts/eval-apps.ts). */
+  right?: string;
 }
 
 export interface Call {
@@ -36,8 +42,10 @@ export interface Verdict {
 /** Judges the calls of one turn. An unexpected call to a tool that writes always fails: `readOnly` names the ones that don't. */
 export function judge(prompt: EvalPrompt, calls: Call[], readOnly: ReadonlySet<string>): Verdict {
   const { tool, args = {} } = prompt.expect;
+  if (!calls.length && prompt.orNone) return ok;
   if (tool === null) {
-    return calls.length ? fail(`called ${names(calls)}, but no tool was needed`) : ok;
+    const wrong = calls.filter((c) => !prompt.alsoFine?.includes(c.name));
+    return wrong.length ? fail(`called ${names(wrong)}, but no tool was needed`) : ok;
   }
   if (!calls.length) return fail("called no tool");
 

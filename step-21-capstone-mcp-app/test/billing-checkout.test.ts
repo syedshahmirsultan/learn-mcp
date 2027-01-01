@@ -35,7 +35,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   vi.restoreAllMocks();
-  await setRole(ada, "admin");
+  await setRole(ada, "manager");
   await withOwnerDb((db) => db.query("DELETE FROM checkout_sessions WHERE org_id = $1", [ada.orgId]));
   await withOwnerDb((db) => db.query("DELETE FROM company_plans WHERE org_id = $1", [ada.orgId]));
 });
@@ -61,9 +61,9 @@ describe("a Checkout link", { timeout: 120_000 }, () => {
   });
 
   it("is refused to a member, at once after a demotion, and to someone removed", async () => {
-    await setRole(ada, "member");
+    await setRole(ada, "staff");
     for (const path of ["/api/billing/checkout", "/api/billing/portal"]) expect((await post(path, { plan: "pro" }, ada.cookie)).status, path).toBe(403);
-    expect(await plan(ada.cookie)).toMatchObject({ role: "member", plan: "free" });
+    expect(await plan(ada.cookie)).toMatchObject({ role: "staff", plan: "free" });
 
     const ben = await person("Ben");
     await env.AUTH_DB.prepare("DELETE FROM member WHERE userId = ?1").bind(ben.userId).run();

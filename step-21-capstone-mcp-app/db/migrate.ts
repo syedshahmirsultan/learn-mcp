@@ -11,7 +11,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import pg from "pg";
 
-/** A file like 0001_flat_sales.sql: a 4-digit version, then a name. */
+/** A file like 0001_app_role.sql: a 4-digit version, then a name. */
 const FILE_PATTERN = /^(\d{4})_([a-z0-9_]+)\.sql$/;
 
 /**

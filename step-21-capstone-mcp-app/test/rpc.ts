@@ -7,7 +7,7 @@ import { signUpTestUser } from "./auth";
 const META = {
   "io.modelcontextprotocol/protocolVersion": "2026-07-28",
   "io.modelcontextprotocol/clientCapabilities": {},
-  "io.modelcontextprotocol/clientInfo": { name: "resources-test", version: "1.0.0" },
+  "io.modelcontextprotocol/clientInfo": { name: "stockroom-test", version: "1.0.0" },
 };
 
 // One signed-in test user per test file, created on first use.
@@ -43,20 +43,10 @@ export async function rpc(id: number, method: string, params: object, name?: str
   return JSON.parse(json);
 }
 
-/** What an app that supports the MCP Tasks extension says about itself. */
-export const TASKS = { extensions: { "io.modelcontextprotocol/tasks": {} } };
+/** EVERY tool the server has. Checks that must cover all tools use this. */
+export const everyTool = async (token?: string): Promise<{ tools: any[] }> => (await rpc(1, "tools/list", {}, undefined, token)).result;
 
-/**
- * EVERY tool the server has. An app sees one of the two report tools
- * (src/tools/one-report-tool.ts), so this puts together the lists for an app
- * with Tasks and one without. Checks that must cover all tools use this.
- */
-export async function everyTool(token?: string): Promise<{ tools: any[] }> {
-  const lists = await Promise.all([{}, TASKS].map((c) => rpc(1, "tools/list", {}, undefined, token, c)));
-  return { tools: [...new Map(lists.flatMap((l) => l.result.tools).map((t: { name: string }) => [t.name, t])).values()] };
-}
-
-/** The same, saying yes when the tool asks for a confirmation (the two-call fallback). */
+/** Calls one tool, saying yes when the tool asks for a confirmation (the two-call fallback). */
 export async function callConfirmed(name: string, args: object = {}, token?: string) {
   const first = await callTool(name, args, token);
   const confirmation_token = first.result?.structuredContent?.confirmation_token;

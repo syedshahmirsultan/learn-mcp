@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { BROWSER_COMPANY_ROUTES } from "../src/auth/create-auth";
 import { getAuth } from "../src/auth";
 
-// SECURITY.md, R6 and R10: what a signed-in browser may do. The company tools
+// SECURITY.md, R6 and R9: what a signed-in browser may do. The company tools
 // have scopes, confirmations, limits and an audit log. The auth library's own
 // routes for the same work have none of them, so they are closed.
 
@@ -17,7 +17,7 @@ const call = (method: string, path: string, body?: object) =>
   exports.default.fetch(`${BASE}/api/auth${path}`, { method, headers: { ...headers, Cookie: cookie }, body: body && JSON.stringify(body) });
 
 beforeAll(async () => {
-  // An admin of their own company, signed in with a browser session.
+  // A manager of their own company, signed in with a browser session.
   const res = await call("POST", "/sign-up/email", { name: "Ada", email: `ada-${crypto.randomUUID()}@example.com`, password: "correct-horse-battery" });
   cookie = res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   userId = ((await res.json()) as { user: { id: string } }).user.id;
@@ -25,7 +25,7 @@ beforeAll(async () => {
 }, 60_000);
 
 describe("the auth library's company routes", { timeout: 60_000 }, () => {
-  it("are all closed, even to an admin, except the ones our pages use", async () => {
+  it("are all closed, even to a manager, except the ones our pages use", async () => {
     // Every route the installed plugin has, so one added by an update is tested too.
     const routes = Object.values(getAuth().api as unknown as Record<string, { path?: string; options?: { method?: string | string[] } }>)
       .filter((e) => e.path?.startsWith("/organization/"))
@@ -41,11 +41,11 @@ describe("the auth library's company routes", { timeout: 60_000 }, () => {
   it("a real attempt to invite, promote or remove somebody changes nothing", async () => {
     const other = crypto.randomUUID();
     await env.AUTH_DB.prepare('INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?1, ?1, ?2, 1, ?3, ?3)').bind(other, `${other}@example.com`, new Date().toISOString()).run();
-    await env.AUTH_DB.prepare("INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?1, ?2, ?1, 'member', ?3)").bind(other, orgId, new Date().toISOString()).run();
+    await env.AUTH_DB.prepare("INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?1, ?2, ?1, 'staff', ?3)").bind(other, orgId, new Date().toISOString()).run();
     for (const [path, body] of [
       ["/organization/remove-member", { memberIdOrEmail: other, organizationId: orgId }],
-      ["/organization/update-member-role", { memberId: other, role: "admin", organizationId: orgId }],
-      ["/organization/invite-member", { email: "x@example.com", role: "admin", organizationId: orgId }],
+      ["/organization/update-member-role", { memberId: other, role: "manager", organizationId: orgId }],
+      ["/organization/invite-member", { email: "x@example.com", role: "manager", organizationId: orgId }],
       // The same route written another way.
       ["/organization/remove-member/", { memberIdOrEmail: other, organizationId: orgId }],
       ["//organization/remove-member", { memberIdOrEmail: other, organizationId: orgId }],
@@ -54,7 +54,7 @@ describe("the auth library's company routes", { timeout: 60_000 }, () => {
       expect((await call("POST", path, body)).status, path).toBe(404);
     }
     const member = await env.AUTH_DB.prepare("SELECT role FROM member WHERE id = ?1").bind(other).first<{ role: string }>();
-    expect(member?.role).toBe("member");
+    expect(member?.role).toBe("staff");
     expect(await env.AUTH_DB.prepare("SELECT 1 FROM invitation WHERE organizationId = ?1").bind(orgId).first()).toBeNull();
   });
 });

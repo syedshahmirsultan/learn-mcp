@@ -1,11 +1,10 @@
 import { env, exports } from "cloudflare:workers";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { authInfoFor, withoutCredentials } from "../src/auth/access-token";
 import { SCOPES, SIGN_IN_SCOPES, type Scope } from "../src/auth/scopes";
 import type { TenantContext } from "../src/tenant";
 import { accessTokenFor, signUpTestUser, type TestUser } from "./auth";
 import { everyTool, request, rpc } from "./rpc";
-import { newSecret, webhookReceiver } from "./webhook-receiver";
 
 // What a connected app may do: the scopes in its token. And what stays a
 // matter of the person's role, whatever the token says.
@@ -15,18 +14,13 @@ const RESOURCE = `${BASE}/mcp`;
 
 /** The scope each tool needs. A new tool must be added here, or the first test fails. */
 const TOOLS: Record<Scope, string[]> = {
-  "sales:read": [
-    "whoami", "describe_schema", "answer_business_question", "compare_designs", "list_orders", "get_sales_summary", "show_dashboard", "list_recent_events", "get_import_status",
-    "get_report_status", "view_draft", "list_my_companies", "get_company_settings", "search_sales_policy", "find_products", "get_my_plan",
-  ],
-  "sales:write": ["open_order_form", "create_order", "add_to_draft", "clear_draft", "submit_draft", "start_sales_report", "generate_sales_report"],
-  "events:subscribe": [],
-  "company:admin": [
-    "list_company_members", "invite_member", "remove_member", "update_company_settings", "update_company_playbook", "add_policy_document", "bulk_import_orders", "approve_report", "upgrade_plan",
-  ],
+  "inventory:read": ["whoami", "get_company_settings", "get_my_plan", "show_stock", "list_stock_movements", "list_suppliers", "list_purchase_orders", "show_purchase_order", "show_dashboard", "open_reorder_form"],
+  "inventory:write": ["record_stock_movement", "record_stock_counts", "save_draft_order", "receive_delivery"],
+  "purchasing:manage": ["save_products", "save_supplier", "place_purchase_order", "cancel_purchase_order"],
+  "company:admin": ["list_company_members", "invite_member", "remove_member", "update_company_settings", "upgrade_plan"],
 };
 
-let ana: TestUser; // an admin of her own company
+let ana: TestUser; // a manager of her own company
 beforeAll(async () => {
   ana = await signUpTestUser("Ana");
 });
@@ -68,64 +62,62 @@ describe("a scope per tool", { timeout: 180_000 }, () => {
       expect(tool._meta?.securitySchemes, tool.name).toEqual([{ type: "oauth2", scopes: [scope] }]);
     }
     // A tool with a widget keeps pointing at it.
-    expect(listed.result.tools.find((t: { name: string }) => t.name === "list_orders")._meta.ui.resourceUri).toMatch(/^ui:/);
+    expect(listed.result.tools.find((t: { name: string }) => t.name === "get_my_plan")._meta.ui.resourceUri).toMatch(/^ui:/);
   });
 
   it("the one scope is enough, and nothing ran without it", async () => {
-    const settings = { currency: "PKR", fiscalYearStartMonth: 7, salesThreshold: 1000 };
-    await expectMissing(await call("update_company_settings", await tokenWith("sales:read"), settings), "company:admin", ["sales:read"]);
-    const read = await rpc(1, "tools/call", { name: "get_company_settings", arguments: {} }, "get_company_settings", await tokenWith("sales:read"));
+    const settings = { currency: "PKR", timeZone: "Asia/Karachi" };
+    await expectMissing(await call("update_company_settings", await tokenWith("inventory:read"), settings), "company:admin", ["inventory:read"]);
+    const read = await rpc(1, "tools/call", { name: "get_company_settings", arguments: {} }, "get_company_settings", await tokenWith("inventory:read"));
     expect(read.result.isError).toBeFalsy();
     expect(JSON.stringify(read.result.structuredContent)).not.toContain("PKR");
     expect((await call("list_company_members", await tokenWith("company:admin"))).status).toBe(200);
   });
 
-  it("a scope never replaces the role: a member who allowed company:admin is still refused", async () => {
+  it("a scope never replaces the role: staff who allowed company:admin is still refused", async () => {
     const ben = await signUpTestUser("Ben");
-    await env.AUTH_DB.prepare("INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?1, ?2, ?3, 'member', ?4)")
+    await env.AUTH_DB.prepare("INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?1, ?2, ?3, 'staff', ?4)")
       .bind(crypto.randomUUID(), ana.orgId, ben.userId, new Date().toISOString())
       .run();
     const token = await accessTokenFor(ben.userId, ana.orgId); // every scope
     const res = await rpc(1, "tools/call", { name: "invite_member", arguments: { email: "x@example.com" } }, "invite_member", token);
     // Not an HTTP 403: asking for more scopes would not help him.
     expect(res.result.isError).toBe(true);
-    expect(res.result.content[0].text).toContain("only company admins can do this");
+    expect(res.result.content[0].text).toContain("only managers of the company can do this");
   });
 });
 
 describe("a scope for the methods that aren't tools", { timeout: 120_000 }, () => {
-  it.each<[string, object, Scope]>([
-    ["tasks/get", { taskId: "x" }, "sales:read"],
-    ["tasks/update", { taskId: "x" }, "sales:write"],
-    ["tasks/cancel", { taskId: "x" }, "sales:write"],
-    ["events/poll", { name: "order.created" }, "sales:read"],
-    ["events/subscribe", { name: "order.created" }, "events:subscribe"],
-    ["events/unsubscribe", { name: "order.created" }, "events:subscribe"],
-    ["skills/list", {}, "sales:read"],
-    ["skills/get", { uri: "skill://stockroom/company-playbook/SKILL.md" }, "sales:read"],
-    ["resources/read", { uri: "sales://schema" }, "sales:read"],
-    ["resources/read", { uri: "skill://stockroom/company-playbook/SKILL.md" }, "sales:read"],
-  ])("%s %j needs %s", async (method, params, scope) => {
-    const { name, uri } = params as { name?: string; uri?: string };
-    const others = SCOPES.filter((s) => s !== scope);
-    await expectMissing(await request(1, method, params, name ?? uri, await tokenWith(...others)), scope, others);
+  it("resources/read of anything but a widget needs inventory:read, even when there is no such resource", async () => {
+    const others = SCOPES.filter((s) => s !== "inventory:read");
+    const uri = "inventory://anything";
+    await expectMissing(await request(1, "resources/read", { uri }, uri, await tokenWith(...others)), "inventory:read", others);
+  });
+
+  it("so do the skills: a list, one skill, and its file", async () => {
+    const others = SCOPES.filter((s) => s !== "inventory:read");
+    const uri = "skill://stockroom/weekly-reorder-review/SKILL.md";
+    for (const [method, params, name] of [["skills/list", {}, undefined], ["skills/get", { uri }, undefined], ["resources/read", { uri }, uri]] as const) {
+      await expectMissing(await request(1, method, params, name, await tokenWith(...others)), "inventory:read", others);
+      expect((await request(1, method, params, name, await tokenWith("inventory:read"))).status, method).toBe(200);
+    }
   });
 
   it("an older client can't get around it: no Mcp-Method header, or several messages at once", async () => {
     const headers = { Authorization: `Bearer ${await tokenWith()}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" };
     const list = { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} };
-    const read = { jsonrpc: "2.0", id: 2, method: "resources/read", params: { uri: "sales://schema" } };
+    const read = { jsonrpc: "2.0", id: 2, method: "resources/read", params: { uri: "inventory://anything" } };
     const tool = { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "whoami", arguments: {} } };
     for (const body of [read, [list, read], tool]) {
       const res = await exports.default.fetch("http://example.com/mcp", { method: "POST", headers, body: JSON.stringify(body) });
-      await expectMissing(res, "sales:read");
+      await expectMissing(res, "inventory:read");
     }
   });
 
   it("what holds no company data stays open, so an app can see what it could ask for", async () => {
     const none = await tokenWith();
-    for (const method of ["tools/list", "resources/list", "prompts/list", "events/list"]) expect((await request(1, method, {}, undefined, none)).status, method).toBe(200);
-    const widget = "ui://stockroom/order-form.html";
+    for (const method of ["tools/list", "resources/list"]) expect((await request(1, method, {}, undefined, none)).status, method).toBe(200);
+    const widget = "ui://stockroom/plan-usage.html";
     expect((await request(1, "resources/read", { uri: widget }, widget, none)).status).toBe(200);
   });
 });
@@ -136,7 +128,7 @@ describe("401: sign in (again)", () => {
     expect(res.status).toBe(401);
     const challenge = res.headers.get("WWW-Authenticate") ?? "";
     expect(challenge).toContain(`resource_metadata="${BASE}/.well-known/oauth-protected-resource/mcp"`);
-    expect(challenge).toContain('scope="sales:read"');
+    expect(challenge).toContain('scope="inventory:read"');
   });
 
   it("does so too for a token with no company", async () => {
@@ -158,8 +150,8 @@ describe("401: sign in (again)", () => {
 
 describe("the user's token stays at the door", { timeout: 120_000 }, () => {
   it("the MCP server gets neither the token nor the headers that carry it", async () => {
-    const info = authInfoFor({ exp: 1, azp: "app", scope: "openid  sales:read" }, RESOURCE, {} as TenantContext);
-    expect(info).toMatchObject({ token: "", clientId: "app", scopes: ["openid", "sales:read"] });
+    const info = authInfoFor({ exp: 1, azp: "app", scope: "openid  inventory:read" }, RESOURCE, {} as TenantContext);
+    expect(info).toMatchObject({ token: "", clientId: "app", scopes: ["openid", "inventory:read"] });
     const clean = withoutCredentials(
       new Request(RESOURCE, { method: "POST", body: "{}", headers: { Authorization: "Bearer secret", DPoP: "proof", Cookie: "session=1", "Mcp-Method": "tools/list" } }),
     );
@@ -168,25 +160,6 @@ describe("the user's token stays at the door", { timeout: 120_000 }, () => {
     expect(await clean.text()).toBe("{}");
   });
 
-  it("a webhook call, the one request to a stranger's server, doesn't carry it", async () => {
-    const hook = webhookReceiver();
-    const network = vi.mocked(globalThis.fetch);
-    try {
-      const params = { name: "order.created", arguments: {}, cursor: null, delivery: { mode: "webhook", url: "https://hooks.example.com/a", secret: newSecret() } };
-      const res = await rpc(1, "events/subscribe", params, params.name, ana.token);
-      expect(res.result.id).toMatch(/^sub_/);
-      expect(network.mock.calls.length).toBeGreaterThan(0);
-      for (const [input, init] of network.mock.calls) {
-        const sent = new Request(input as RequestInfo, init as RequestInit);
-        const text = JSON.stringify([sent.url, [...sent.headers], await sent.text()]);
-        expect(text).not.toContain(ana.token);
-        expect(sent.headers.has("Authorization")).toBe(false);
-      }
-    } finally {
-      vi.restoreAllMocks();
-      void hook;
-    }
-  });
 });
 
 /** Connects an app the way Claude does: register, sign in, choose the company, allow, and swap the code for a token. */
@@ -235,14 +208,14 @@ async function connect(scope: string): Promise<{ scope: string; access_token: st
 
 describe("a real sign-in", { timeout: 120_000 }, () => {
   it("gives a token with only the scopes the user allowed, and it works for those alone", async () => {
-    const { scope, access_token } = await connect("sales:read offline_access");
-    expect(scope.split(" ").sort()).toEqual(["offline_access", "sales:read"]);
+    const { scope, access_token } = await connect("inventory:read offline_access");
+    expect(scope.split(" ").sort()).toEqual(["inventory:read", "offline_access"]);
     expect((await call("whoami", access_token)).status).toBe(200);
-    await expectMissing(await call("invite_member", access_token, { email: "x@example.com" }), "company:admin", ["sales:read"]);
+    await expectMissing(await call("invite_member", access_token, { email: "x@example.com" }), "company:admin", ["inventory:read"]);
   });
 
   it("works with openid too, whose token has a second audience of our own", async () => {
-    const { access_token } = await connect("openid sales:read");
+    const { access_token } = await connect("openid inventory:read");
     expect((await call("whoami", access_token)).status).toBe(200);
   });
 

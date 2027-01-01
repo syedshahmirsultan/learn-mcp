@@ -1,6 +1,6 @@
 /**
  * Signs a TEST USER in without a browser and returns an access token that
- * allows sales:read only. CI needs one for every eval run, because a token
+ * allows inventory:read only. CI needs one for every eval run, because a token
  * lasts an hour. It takes the same steps as a person in Claude: register,
  * sign in, choose the company, allow, and swap the code for a token.
  *
@@ -37,7 +37,7 @@ export async function signInAsTestUser(origin: string, user: { email: string; pa
     token_endpoint_auth_method: "none",
     grant_types: ["authorization_code"],
     response_types: ["code"],
-    scope: "sales:read",
+    scope: "inventory:read",
   });
   await post("/sign-in/email", user);
   const companies = (await (await send("/organization/list")).json()) as { id: string }[];
@@ -49,7 +49,7 @@ export async function signInAsTestUser(origin: string, user: { email: string; pa
     response_type: "code",
     client_id,
     redirect_uri: REDIRECT,
-    scope: "sales:read",
+    scope: "inventory:read",
     resource: `${origin}/mcp`,
     state,
     code_challenge: createHash("sha256").update(verifier).digest("base64url"),

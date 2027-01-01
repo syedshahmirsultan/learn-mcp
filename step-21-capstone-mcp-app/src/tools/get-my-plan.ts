@@ -36,12 +36,12 @@ export function registerGetMyPlan(server: McpServer, ctx: TenantContext): void {
     {
       title: "Plan and usage",
       description:
-        "Show the user's company's plan (Free, Pro or Team) and how much of it is used this month: tool calls, report years and imported rows, with their limits. " +
+        "Show the user's company's plan (Free, Pro or Team) and how many of its tool calls are used this month. " +
         "Use it for questions like 'which plan are we on', 'how much do we have left', or 'did the upgrade work'. It doesn't count towards the limit. " +
         "It only shows the plan. When the user asks to change to a bigger one, use upgrade_plan.",
       inputSchema: z.strictObject({}),
       outputSchema: Output,
-      ...needsScope("sales:read"),
+      ...needsScope("inventory:read"),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       _meta: { ui: { resourceUri: widgetUri("plan-usage") } },
     },
@@ -63,7 +63,7 @@ export function registerGetMyPlan(server: McpServer, ctx: TenantContext): void {
         ...usage.map((u) => `- ${u.used.toLocaleString("en-US")} of ${amountOf(u.kind, u.limit)}`),
         `Everything starts from zero on ${dayName(result.resets_on)} (UTC).`,
         ...(result.ends_on ? [`The plan was cancelled and ends on ${dayName(result.ends_on)}. After that the company is on Free.`] : []),
-        ...(result.payment_failed ? ["The last payment failed. An admin should check the card on the company's plans page."] : []),
+        ...(result.payment_failed ? ["The last payment failed. A manager should check the card on the company's plans page."] : []),
       ].join("\n");
       return { content: [{ type: "text" as const, text }], structuredContent: result };
     }),

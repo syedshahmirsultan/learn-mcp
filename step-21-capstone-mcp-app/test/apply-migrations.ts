@@ -11,7 +11,7 @@ await applyD1Migrations(env.AUTH_DB, env.TEST_MIGRATIONS);
 beforeEach(async () => {
   for (const id of await listDurableObjectIds(env.USER_STATE)) {
     await runInDurableObject(env.USER_STATE.get(id), (_instance, ctx) => {
-      ctx.storage.sql.exec("DELETE FROM write_calls");
+      ctx.storage.sql.exec("DELETE FROM calls");
     });
   }
 });

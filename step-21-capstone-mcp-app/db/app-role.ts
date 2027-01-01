@@ -1,5 +1,5 @@
 /**
- * The connector role (stockroom_app, made by migration 0006) needs a
+ * The connector role (stockroom_app, made by migration 0001) needs a
  * password on each branch, and the password must never be committed. This
  * gives it a new random one, using the OWNER connection, and returns the
  * connector's own connection string for the same host and database.

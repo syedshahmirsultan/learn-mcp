@@ -51,14 +51,14 @@ describe("/mcp sign-in", () => {
   it("tells tools who is calling: user and company from the token, role from D1", async () => {
     const user = await signUpTestUser();
     const res = await rpc(1, "tools/call", { name: "whoami", arguments: {} }, "whoami", user.token);
-    expect(res.result.structuredContent).toEqual({ userId: user.userId, orgId: user.orgId, role: "admin", tier: "shared" });
+    expect(res.result.structuredContent).toEqual({ userId: user.userId, orgId: user.orgId, role: "manager", tier: "shared" });
   });
 
   it("sees a demotion on the very next request, with the same token", async () => {
     const user = await signUpTestUser();
-    await env.AUTH_DB.prepare("UPDATE member SET role = 'member' WHERE userId = ?1").bind(user.userId).run();
+    await env.AUTH_DB.prepare("UPDATE member SET role = 'staff' WHERE userId = ?1").bind(user.userId).run();
     const res = await rpc(1, "tools/call", { name: "whoami", arguments: {} }, "whoami", user.token);
-    expect(res.result.structuredContent.role).toBe("member");
+    expect(res.result.structuredContent.role).toBe("staff");
   });
 
   it("refuses a user who was removed from the company, even with a valid token", async () => {

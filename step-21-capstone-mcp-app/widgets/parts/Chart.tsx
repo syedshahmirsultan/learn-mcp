@@ -4,7 +4,9 @@ import { Part, type PartProps } from "./Part";
 export interface Bar {
   label: string;
   value: number;
-  /** Said when the user points at the bar, such as "12 orders". */
+  /** How to write the value, such as "18.5 kg". Without it, as an amount. */
+  text?: string;
+  /** Said when the user points at the bar, such as "12 movements". */
   detail: string;
 }
 export interface ChartProps extends PartProps {
@@ -18,7 +20,7 @@ export function Chart({ type, bars, ...props }: ChartProps) {
   const max = Math.max(...bars.map((b) => b.value), 1);
   const Bars = type === "trend" ? Trend : Ranking;
   return (
-    <Part kind="chart" {...props} empty={props.empty ?? (bars.length === 0 ? "No sales in this date range." : null)}>
+    <Part kind="chart" {...props} empty={props.empty ?? (bars.length === 0 ? "Nothing to show for these dates." : null)}>
       <Bars bars={bars} max={max} title={props.title} currency={props.currency} />
     </Part>
   );
@@ -70,7 +72,7 @@ function Ranking({ bars, max, currency }: BarsProps) {
           <span className="rank-track">
             <span className="rank-bar" style={{ width: `${b.value > 0 ? Math.max(1, (100 * b.value) / max) : 0}%` }} />
           </span>
-          <span className="rank-value">{amount(b.value, currency)}</span>
+          <span className="rank-value">{b.text ?? amount(b.value, currency)}</span>
         </li>
       ))}
     </ol>

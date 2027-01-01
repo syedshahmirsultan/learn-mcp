@@ -49,7 +49,7 @@ export const CLEANUP_ENV = "LEARN_MCP_TEST_DB_CLEANUP";
 export async function createTestDatabase(migrationsDir: string): Promise<TestDatabase> {
   const db = process.env.TEST_DATABASE_URL ? await createLocal(process.env.TEST_DATABASE_URL) : await createNeon();
   // Bring both empty databases up to date exactly as db:migrate:all would:
-  // the shared one first (its 0006 creates the connector role), then the
+  // the shared one first (its 0001 creates the connector role), then the
   // dedicated one with the same files.
   await migrate(db.url, migrationsDir);
   await migrate(db.enterpriseUrl, migrationsDir);

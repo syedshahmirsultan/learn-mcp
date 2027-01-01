@@ -30,18 +30,6 @@ const sources = Object.fromEntries(
     .map((f) => [`src/${f}`, readFileSync(`src/${f}`, "utf8")]),
 );
 
-// The sample sales policies (policies/<company>/<document>.md), for the
-// tests that load them with the test embedder, read here for the same reason.
-const policies = Object.fromEntries(
-  readdirSync("policies").map((company) => [
-    company,
-    readdirSync(`policies/${company}`)
-      .filter((f) => f.endsWith(".md"))
-      .sort()
-      .map((f) => ({ documentId: f.slice(0, -3), text: readFileSync(`policies/${company}/${f}`, "utf8") })),
-  ]),
-);
-
 // Runs the tests inside the real Workers runtime (workerd), using the same
 // cloudflare.config.ts as `npm run dev` and `npm run deploy`.
 export default defineConfig({
@@ -49,9 +37,8 @@ export default defineConfig({
     cloudflareTest({
       // Read the Worker, its bindings and compatibility date from cloudflare.config.ts.
       config: true,
-      // No remote bindings: the AI binding is never connected to Cloudflare in
-      // tests, so they need no network to Cloudflare and no cf login
-      // (CI has neither). Embeddings come from the test embedder instead.
+      // No remote bindings: the tests need no network to Cloudflare and no cf
+      // login (CI has neither).
       remoteBindings: false,
       miniflare: {
         bindings: {
@@ -71,15 +58,6 @@ export default defineConfig({
           // The same, for the dedicated (enterprise) database.
           TEST_ENTERPRISE_OWNER_DATABASE_URL: testDb.enterpriseUrl,
           TEST_SOURCES: sources,
-          TEST_POLICIES: policies,
-          // The retrieval question set and its CI baseline (test/retrieval-eval.test.ts).
-          TEST_EVALS: {
-            questions: JSON.parse(readFileSync("evals/retrieval.json", "utf8")),
-            baseline: JSON.parse(readFileSync("evals/retrieval-baseline.json", "utf8")),
-          },
-          // The offline, deterministic test embedder (src/embeddings/test-embedder.ts)
-          // instead of bge-m3 on Workers AI.
-          EMBEDDINGS: "test",
         },
         // The Worker under test talks to the run's own database, never to
         // your dev or step-21 branch.
@@ -98,7 +76,8 @@ export default defineConfig({
     // pool in between, and from step 7 every request reads the tenants table
     // too, so a test making several tool calls needs more than 20s. In step 16
     // each call that changes data also saves two audit rows, and most ask for a
-    // confirmation first, so a test with a dozen of them can pass 60s.
-    testTimeout: 180_000,
+    // confirmation first, so a test with a dozen of them can pass 60s, and one
+    // that tries every tool with an ID can pass two minutes.
+    testTimeout: 300_000,
   },
 });

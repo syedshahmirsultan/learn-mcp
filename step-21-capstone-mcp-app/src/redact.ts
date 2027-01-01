@@ -2,7 +2,7 @@
  * What may go into a log or a saved error (book lesson 19.10).
  *
  * An error is written by someone else: Postgres, a driver, an HTTP client.
- * Its message can quote a customer's row, or the connection string it failed
+ * Its message can quote a company's row, or the connection string it failed
  * with. So nothing of ours logs `err.message` directly: it logs
  * describeError(err).
  */

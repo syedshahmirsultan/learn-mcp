@@ -8,7 +8,7 @@ import { withDb } from "./client";
 import { connectionStringFor, dedicatedHyperdrive, isDedicatedBinding } from "./router";
 
 /**
- * THE way every tool and resource reaches the business database.
+ * THE way every tool reaches the business database.
  *
  * forTenant opens one transaction, tells Postgres which company it is for,
  * runs the tool's queries, and commits:
@@ -28,15 +28,15 @@ import { connectionStringFor, dedicatedHyperdrive, isDedicatedBinding } from "./
  *   Hyperdrive the connection goes back to a shared pool afterwards, and a
  *   plain SET would still be there for the next request, maybe another
  *   company's (book lesson 19.9).
- * - The row-level security policies (migration 0007) compare every row's
+ * - The row-level security policies (in the migration of each table) compare every row's
  *   org_id with this setting. A query run without forTenant has no company
  *   set, so it sees no rows at all: a mistake fails closed, not open.
  *
  * Tools still filter by org_id in their own SQL too. Row-level security is the
- * second guard, not a reason to drop the first (see NOTES.md: the query check).
+ * second guard, not a reason to drop the first (test/query-check.test.ts).
  *
- * src/tools, src/resources and src/sales never import ./client directly;
- * test/query-check.test.ts fails if one does.
+ * Nothing else imports ./client; scripts/check-architecture.sh fails if
+ * something does.
  */
 export async function forTenant<T>(
   ctx: Pick<TenantContext, "orgId" | "placement">,
@@ -49,16 +49,13 @@ export async function forTenant<T>(
 /**
  * The same, for a job with no person behind it (src/tenant/service.ts): one
  * transaction for one company, as the service's own Postgres role, which can
- * do that job and nothing else (migration 0020).
+ * do that job and nothing else.
  *
- * There is no request to resolve the company's database once, so it is looked
- * up here. The role name comes from our own table of services, never from the
- * message.
+ * The role name comes from our own table of services, never from the message.
  */
 export async function forService<T>(who: ServiceEnvelope, fn: (db: Client) => Promise<T>, options: { readOnly?: boolean } = {}): Promise<T> {
   // Plans are in the shared database for every company (forCatalog, below).
-  const placement = who.service === "billing" ? CATALOG : await lookupPlacement(who.orgId);
-  return inTransaction({ orgId: who.orgId, placement }, fn, { ...options, role: SERVICE_ROLES[who.service] });
+  return inTransaction({ orgId: who.orgId, placement: CATALOG }, fn, { ...options, role: SERVICE_ROLES[who.service] });
 }
 
 /** The shared database, which also says where each company's data is and which plan it has. */
@@ -78,7 +75,7 @@ export async function forCatalog<T>(ctx: Pick<TenantContext, "orgId">, fn: (db: 
  *
  * A message from Stripe has no signed-in user. So no company is set, and
  * row-level security hides the record that would tell us. Each of these calls
- * one database function (migration 0022) that takes one exact ID and returns
+ * one database function (migration 0005) that takes one exact ID and returns
  * the company, and nothing else. Whatever follows uses forService, as that company.
  * Only src/billing/webhook.ts calls them, after checking Stripe's signature.
  */
@@ -119,8 +116,8 @@ async function inTransaction<T>(
 }
 
 /**
- * Where a company's data lives (the tenants table, migration 0008) and which
- * plan it has (company_plans, migration 0022), read together from the SHARED
+ * Where a company's data lives (the tenants table, migration 0002) and which
+ * plan it has (company_plans, migration 0005), read together from the SHARED
  * database, the catalog. Called once per request by the tenant module
  * (src/tenant/resolve.ts), before the tools run. Nothing is cached.
  *
@@ -157,6 +154,3 @@ export async function lookUpCompany(orgId: string): Promise<{ placement: Placeme
   }
   return { placement: { tier: "dedicated", binding: row.db_binding }, plan };
 }
-
-/** Only where the data lives, for work that runs outside a request. */
-export const lookupPlacement = async (orgId: string): Promise<Placement> => (await lookUpCompany(orgId)).placement;

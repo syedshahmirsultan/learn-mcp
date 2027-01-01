@@ -1,7 +1,7 @@
 import { acceptedContent, inputRequired, inputResponse, type ServerContext } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { userState } from "../state";
-import { supportsForms, supportsUrls } from "../tasks";
+import { supportsForms, supportsUrls } from "./client-support";
 import { errorText } from "../redact";
 import type { TenantContext } from "../tenant";
 import { toolError } from "../tools/errors";
@@ -61,8 +61,8 @@ interface Confirmation {
   word: string;
   /**
    * For a tool a widget calls: the two-call question is a normal answer, not an
-   * error. ChatGPT hands a widget an error as a thrown exception, so the order
-   * form never got the question. The tool's output schema must allow it: add
+   * error. ChatGPT hands a widget an error as a thrown exception, so a widget
+   * would never get the question. The tool's output schema must allow it: add
    * confirmationOutput.
    */
   questionIsAnswer?: boolean;
@@ -117,8 +117,8 @@ export async function confirmFirst(ctx: TenantContext, call: ServerContext, { to
     );
   }
 
-  // The state is real, but the prices, the draft or the document may have
-  // changed since. The user agreed to what they saw, not to this.
+  // The state is real, but the thing it is about may have changed
+  // since. The user agreed to what they saw, not to this.
   if (sealed.shown !== shown) return ask("This has changed since you were asked. Please check it again.");
 
   if (via === "form") {
@@ -219,7 +219,7 @@ function twoCalls(tool: string, summary: string, word: string, confirmation_toke
         `Show the user this and ask them to reply "${word}" to go ahead. Never confirm for them. ` +
         `Only after they do, call ${tool} again with exactly the same arguments plus this confirmation_token, which works once, for ${CONFIRM_SECONDS / 60} minutes:\n${confirmation_token}`,
     ),
-    // The same for programs, such as the order form widget.
+    // The same for programs, such as a widget.
     structuredContent: { confirmation_required: true, summary, word, confirmation_token },
   };
 }

@@ -23,7 +23,7 @@ export type CallResult =
   /** The person's role, or the app's permissions, don't allow it. */
   | "forbidden"
   | "rate_limited"
-  /** The tool works, and said no: bad input, no such customer. */
+  /** The tool works, and said no: bad input, no such member. */
   | "tool_error"
   /** The SERVER failed. This is the one to look into. */
   | "error";

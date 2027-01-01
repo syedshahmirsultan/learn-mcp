@@ -29,9 +29,9 @@ export function widgetHtml(name: string): string | undefined {
 
 /**
  * The ui:// address of a widget. A tool points at it with _meta.ui.resourceUri.
- * It holds a short fingerprint of the HTML (order-form.1a2b3c4d.html), because
+ * It holds a short fingerprint of the HTML (plan-usage.1a2b3c4d.html), because
  * apps keep a copy of a widget by its address: Claude Desktop went on showing
- * the old order form after a deploy. A changed widget gets a new address, so
+ * an old form after a deploy. A changed widget gets a new address, so
  * the app has to load it again. An unchanged one keeps its address and copy.
  */
 export function widgetUri(name: string): string {
@@ -57,8 +57,8 @@ export function registerWidget(server: McpServer, name: string, title: string, d
 }
 
 /**
- * Answers the addresses of earlier versions (order-form.<old>.html, or
- * order-form.html from before addresses had a version) with today's widget.
+ * Answers the addresses of earlier versions (plan-usage.<old>.html, or
+ * plan-usage.html from before addresses had a version) with today's widget.
  * An app can still ask for one just after a release, from a tool list it
  * read before, or when someone opens an old chat. Without this it would get
  * an error and show an empty box.

@@ -1,0 +1,22 @@
+/* The order's lines. Everything else is in parts/parts.css. */
+.reorder-lines { display: grid; gap: 8px; }
+.reorder-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(90px, auto) 34px;
+  gap: 4px 10px;
+  align-items: center;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--w-border);
+}
+.reorder-product { display: grid; overflow-wrap: anywhere; }
+.reorder-product .w-muted { font-size: 0.9em; }
+.reorder-quantity { display: flex; gap: 6px; align-items: center; }
+.reorder-quantity input { width: 84px; text-align: right; }
+.reorder-quantity span { max-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reorder-cost { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.remove { padding: 4px 0; }
+/* On a phone the name gets a line of its own. */
+@media (max-width: 460px) {
+  .reorder-line { grid-template-columns: 1fr auto 34px; }
+  .reorder-product { grid-column: 1 / -1; }
+}

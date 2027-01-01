@@ -6,7 +6,7 @@ import { logFailure } from "../src/tools/errors";
 import { accessTokenFor, signUpTestUser, type TestUser } from "./auth";
 import { callTool, everyTool, rpc } from "./rpc";
 
-// No secret in code, logs, errors or tool results (SECURITY.md, R9).
+// No secret in code, logs, errors or tool results (SECURITY.md, R8).
 
 const PASSWORD = "s3cret-Passw0rd-xyz";
 const JWT = `eyJhbGciOiJFZERTQSJ9.${"a".repeat(40)}.${"b".repeat(40)}`;
@@ -43,8 +43,8 @@ describe("errors", () => {
 
   it("keep what helps to find the bug, and no row of a Postgres error", () => {
     expect(withoutSecrets("Neon is unreachable: timeout after 10000 ms")).toBe("Neon is unreachable: timeout after 10000 ms");
-    const pg = Object.assign(new Error('invalid input syntax for type date: "Ayesha 0300 1234567"'), { code: "22007", table: "orders" });
-    expect(describeError(pg)).toEqual({ kind: "postgres", code: "22007", table: "orders" });
+    const pg = Object.assign(new Error('invalid input syntax for type date: "Ayesha 0300 1234567"'), { code: "22007", table: "products" });
+    expect(describeError(pg)).toEqual({ kind: "postgres", code: "22007", table: "products" });
     expect(errorText(pg)).toBe("Postgres error 22007");
   });
 });
@@ -53,7 +53,7 @@ describe("the source code", () => {
   const files = Object.entries(env.TEST_SOURCES);
 
   it("holds no secret", () => {
-    expect(files.length).toBeGreaterThan(50);
+    expect(files.length).toBeGreaterThan(40);
     for (const [path, text] of files) {
       expect(text, path).not.toMatch(/postgres(ql)?:\/\/[^\s:/]+:[^\s@]+@|npg_[A-Za-z0-9]{8}|sk-ant-|[sr]k_(live|test)_[A-Za-z0-9]|whsec_[A-Za-z0-9+/]{16}|-----BEGIN|eyJ[A-Za-z0-9_-]{20}/);
     }
@@ -78,8 +78,7 @@ describe("a running server", { timeout: 300_000 }, () => {
     const { tools } = (await everyTool(ana.token));
     // With no arguments: every tool answers something, a result, a question or an error.
     for (const t of tools) seen.push(JSON.stringify(await callTool(t.name, {}, ana.token)));
-    seen.push(JSON.stringify(await rpc(1, "resources/read", { uri: "sales://schema" }, "sales://schema", ana.token)));
-    seen.push(JSON.stringify(await rpc(1, "tasks/get", { taskId: "none" }, "none", ana.token)));
+    seen.push(JSON.stringify(await rpc(1, "resources/read", { uri: "ui://stockroom/none.html" }, "ui://stockroom/none.html", ana.token)));
 
     // Refusals at the door, with their headers. The wrong token must not come back either.
     const forged = `${ana.token.slice(0, -4)}AAAA`;
@@ -95,7 +94,7 @@ describe("a running server", { timeout: 300_000 }, () => {
       seen.push(text);
     }
 
-    expect(seen.length).toBeGreaterThan(30);
+    expect(seen.length).toBe(tools.length + 4);
     for (const [name, value] of Object.entries(secrets)) {
       expect(seen.some((s) => s.includes(value)), `${name} in an answer`).toBe(false);
       expect(logged().includes(value), `${name} in the logs`).toBe(false);
@@ -103,7 +102,7 @@ describe("a running server", { timeout: 300_000 }, () => {
   });
 });
 
-describe("rotating BETTER_AUTH_SECRET (SECURITY.md, section 8)", () => {
+describe("rotating BETTER_AUTH_SECRET (SECURITY.md, section 7)", () => {
   it("needs the old signing keys deleted; then new tokens work and old ones have no key", async () => {
     const rotated = createAuth({ db: env.AUTH_DB, baseURL: env.BETTER_AUTH_URL, secret: "a-new-secret-a-new-secret-a-new-secret-456" });
     const sign = () => rotated.api.signJWT({ body: { payload: { sub: ana.userId } } });

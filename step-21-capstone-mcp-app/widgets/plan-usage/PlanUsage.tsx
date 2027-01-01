@@ -12,7 +12,7 @@ interface Plan {
   payment_failed: boolean;
 }
 
-const TITLES: Record<string, string> = { toolCalls: "Tool calls", reportYears: "Report years", importedRows: "Imported rows" };
+const TITLES: Record<string, string> = { toolCalls: "Tool calls" };
 // The server's dates are days in UTC, so they are shown as UTC: never a day off.
 const day = new Intl.DateTimeFormat(undefined, { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" });
 const month = new Intl.DateTimeFormat(undefined, { timeZone: "UTC", month: "long", year: "numeric" });
@@ -34,7 +34,7 @@ export function PlanUsage() {
         ))}
       </KpiRow>
       {result.ends_on && <p className="w-muted">This plan was cancelled. It ends on {day.format(new Date(result.ends_on))}, and then the company is on Free.</p>}
-      {result.payment_failed && <p className="w-error">The last payment failed. An admin should check the company's card.</p>}
+      {result.payment_failed && <p className="w-error">The last payment failed. A manager should check the company's card.</p>}
     </Part>
   );
 }

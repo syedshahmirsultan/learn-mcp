@@ -53,6 +53,15 @@
   .part th, .part td { padding: 6px; }
 }
 
+/* The search above a table */
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.filters input[type="search"] { font: inherit; color: var(--w-text); background: var(--w-bg); border: 1px solid var(--w-border); border-radius: var(--w-radius); padding: 6px 8px; flex: 1 1 140px; min-width: 0; }
+.filters input[type="search"]:focus { outline: 2px solid var(--w-accent); outline-offset: 1px; }
+.notice { padding: 6px 10px; border-left: 3px solid var(--w-accent); background: var(--w-bg-alt); }
+
+/* The buttons under a screen's tables and charts */
+.part-stock > button, .part-dashboard > .actions { margin-top: 12px; }
+
 /* Form */
 .form { padding: 4px 2px 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 /* A long word, such as an address in an error, wraps instead of making the form wider than its frame. */
@@ -71,7 +80,7 @@
 }
 .form select:focus, .form input:focus { outline: 2px solid var(--w-accent); outline-offset: 1px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-button.primary { justify-self: start; background: var(--w-accent); color: var(--color-text-inverse, #fff); border-color: transparent; }
+button.primary { justify-self: start; background: var(--w-accent); color: var(--w-on-accent); border-color: transparent; }
 
 /* Report */
 .badge {

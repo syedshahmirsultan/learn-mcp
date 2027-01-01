@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { createAuth, type Auth } from "./create-auth";
 
-export { mcpResource, roleInCompany, type CompanyRole } from "./create-auth";
+export { mcpResource, roleInCompany } from "./create-auth";
 
 let auth: Auth | undefined;
 

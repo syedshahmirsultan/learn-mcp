@@ -12,7 +12,7 @@ export class BillingRefused extends Error {}
 
 /**
  * Makes a Stripe Checkout session for the caller's company and returns the link
- * to Stripe's page. The caller has checked that they are an admin.
+ * to Stripe's page. The caller has checked that they are a manager.
  *
  * The session is saved with the company BEFORE the link is given to anybody.
  * So a payment can't exist whose company we don't know. Nothing about the
@@ -33,7 +33,7 @@ export async function startCheckout(ctx: TenantContext, plan: PaidPlan, baseUrl:
     // These pages change nothing. Only the webhook does.
     success_url: `${baseUrl}/plans?paid=1`,
     cancel_url: `${baseUrl}/plans`,
-    // So an admin of two companies sees which one they are paying for.
+    // So a manager of two companies sees which one they are paying for.
     custom_text: { submit: { message: `This is the ${PLANS[plan].name} plan for ${companyName}.` } },
   });
   try {

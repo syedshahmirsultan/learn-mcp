@@ -1,24 +1,18 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import type { Client } from "pg";
+import { readPlan, unfinishedCheckouts } from "../src/billing/store";
+import { readSettings } from "../src/company/settings";
 import { forTenant } from "../src/db/tenant";
-import { eventsAfter, findEvent, recentEvents, startAfter } from "../src/events/outbox";
-import { recordThresholdReached } from "../src/events/sales-events";
-import { importProgress } from "../src/imports/progress";
-import { failRows, findImport, handledRows, lookUp, markQueued, refuseImport, startImport } from "../src/imports/store";
-import { COMPARISON_NAMES, COMPARISONS } from "../src/sales/compare";
-import { askToConfirm, cancelReport, findOwnReport, resumeReport, startOrFindReport } from "../src/reports/store";
-import { insertOrder, OrderInputError, submitDraftOrder } from "../src/sales/create-order";
-import { readDashboard } from "../src/sales/dashboard";
-import { hasFlatSales, hasOrders } from "../src/sales/has-data";
-import { listOrders } from "../src/sales/orders";
-import { answerQuestion, QUESTION_NAMES } from "../src/sales/questions";
-import { loadSchema } from "../src/sales/schema";
-import { salesSummary } from "../src/sales/summary";
-import { GROUPING_NAMES } from "../src/sales/totals";
+import { cancelOrder, placeOrder, readOrder, readOrders, receiveDelivery, saveDraft } from "../src/inventory/orders";
+import { PARTS, readDashboard } from "../src/inventory/dashboard";
+import { readReorder } from "../src/inventory/reorder";
+import { planProducts, saveProducts } from "../src/inventory/products";
+import { lockLevels, readMovements, readStock, recordCounts, recordMovement } from "../src/inventory/stock";
+import { findSupplier, readSuppliers, saveSupplier } from "../src/inventory/suppliers";
 import { withOwnerDb } from "./owner-db";
-import { envelopeOf } from "./sales";
-import { B_EMAIL, B_PRODUCT, MARKER, twoCompanies } from "./two-companies";
+import { idsOf, STOCK_TABLES } from "./sample";
+import { twoCompanies } from "./two-companies";
 
 /**
  * THE QUERY CHECK: does every query filter by company ITSELF?
@@ -36,7 +30,7 @@ import { B_EMAIL, B_PRODUCT, MARKER, twoCompanies } from "./two-companies";
  * The results must be identical. A query with no org_id filter returns B's
  * rows too in run 2, and the test fails, naming the query.
  *
- * Planted bug it caught (see NOTES.md): totals SQL with no "o.org_id = $1".
+ * ADD EVERY NEW QUERY FUNCTION HERE.
  */
 
 /** Runs fn as the owner (no row-level security) with company A set, then rolls back. */
@@ -52,12 +46,6 @@ function asOwnerBypassingRls<T>(orgId: string, fn: (db: Client) => Promise<T>): 
   });
 }
 
-const asOwnerCommitting = <T>(orgId: string, fn: (db: Client) => Promise<T>): Promise<T> =>
-  withOwnerDb(async (db) => {
-    await db.query("SELECT set_config('app.tenant_id', $1, false)", [orgId]);
-    return fn(db);
-  });
-
 /** Both ways, for company A; returns [connector result, owner result]. */
 async function bothWays<T>(fn: (db: Client, orgId: string) => Promise<T>): Promise<[T, T]> {
   const { a } = await twoCompanies();
@@ -68,182 +56,110 @@ async function bothWays<T>(fn: (db: Client, orgId: string) => Promise<T>): Promi
 
 describe("query check: every tool query filters by company on its own", () => {
   it("precondition: the owner role really bypasses row-level security", async () => {
-    const { b } = await twoCompanies();
-    const { a } = await twoCompanies();
-    const seen = await asOwnerBypassingRls(a.orgId, async (db) =>
-      (await db.query<{ n: number }>("SELECT count(*)::int AS n FROM orders WHERE org_id = $1", [b.orgId])).rows[0].n,
-    );
+    const { a, b } = await twoCompanies();
+    const seen = await asOwnerBypassingRls(a.orgId, async (db) => (await db.query("SELECT 1 FROM company_settings WHERE org_id = $1", [b.orgId])).rowCount);
     // If this were 0, the comparisons below would prove nothing.
-    expect(seen).toBeGreaterThan(0);
+    expect(seen).toBe(1);
   });
 
-  it.each(QUESTION_NAMES)("answer_business_question %s", async (q) => {
-    const [rls, own] = await bothWays((db, org) => answerQuestion(db, org, q, null, 50));
+  it("the company's settings", async () => {
+    const [rls, own] = await bothWays((db, org) => readSettings(db, org));
+    expect(rls).not.toBeNull();
     expect(own).toEqual(rls);
   });
 
-  it.each(GROUPING_NAMES)("get_sales_summary by %s", async (g) => {
-    const [rls, own] = await bothWays((db, org) => salesSummary(db, org, g, null, null, 50));
+  it("the company's plan", async () => {
+    const [rls, own] = await bothWays((db, org) => readPlan(db, org));
     expect(own).toEqual(rls);
   });
 
-  it.each([
-    ["no filters", {}],
-    ["customer", { customer: MARKER.toLowerCase() }],
-    ["product", { product: MARKER.toLowerCase() }],
-    ["order number", { orderNo: "SO-1001" }],
-    ["smallest total", { minTotal: 1 }],
-  ])("list_orders (%s)", async (_label, filters) => {
-    const [rls, own] = await bothWays((db, org) => listOrders(db, org, filters, 50));
+  it("the company's unfinished Checkout sessions: B's is never found", async () => {
+    const { b } = await twoCompanies();
+    await withOwnerDb((db) => db.query("INSERT INTO checkout_sessions (session_id, org_id, user_id, plan) VALUES ($1, $2, $3, 'pro')", [`cs_query_${crypto.randomUUID()}`, b.orgId, b.userId]));
+    const [rls, own] = await bothWays((db, org) => unfinishedCheckouts(db, org));
     expect(own).toEqual(rls);
-  });
-
-  it("show_dashboard, every part", async () => {
-    const period = { from: "2000-01-01", to: "2026-12-31", end: "2026-12-31", soFar: false, months: 324 };
-    const [rls, own] = await bothWays((db, org) =>
-      readDashboard(db, org, period, { from: "1999-01-01", to: "2026-12-31" }, [
-        { kind: "kpi", metric: "revenue" },
-        { kind: "kpi", metric: "large_orders" },
-        { kind: "chart", by: "month" },
-        { kind: "chart", by: "customer", limit: 10 },
-        { kind: "table", of: "large_orders", limit: 20 },
-      ], { largeFrom: 1, monthlyTarget: 1 }),
-    );
-    expect(own).toEqual(rls);
-    expect(rls.orders).toBeGreaterThan(0);
-  });
-
-  it.each(COMPARISON_NAMES)("compare_designs %s", async (q) => {
-    const [rls, own] = await bothWays((db, org): Promise<unknown> => COMPARISONS[q].run(db, org));
-    expect(own).toEqual(rls);
-  });
-
-  it("describe_schema and the sales://schema resource (row counts)", async () => {
-    const [rls, own] = await bothWays((db, org) => loadSchema(db, org));
-    expect(own).toEqual(rls);
-  });
-
-  it("the 'has data' checks", async () => {
-    const [rls, own] = await bothWays(async (db, org) => [await hasOrders(db, org), await hasFlatSales(db, org)]);
-    expect(own).toEqual(rls);
-  });
-
-  it("create_order's lookups can't find B's customer or product, even without row-level security", async () => {
-    const { a } = await twoCompanies();
-    for (const order of [
-      { customerEmail: B_EMAIL, orderDate: "2025-06-01", items: [{ product: "Stapler Heavy Duty", quantity: 1 }] },
-      { customerEmail: "ayesha@khanstationers.pk", orderDate: "2025-06-01", items: [{ product: B_PRODUCT, quantity: 1 }] },
-    ]) {
-      await expect(asOwnerBypassingRls(a.orgId, (db) => insertOrder(db, envelopeOf(a), order))).rejects.toBeInstanceOf(OrderInputError);
-    }
-  });
-
-  it("submit_draft's lookup never returns B's order for the same draft ID, even without row-level security", async () => {
-    const { a, b } = await twoCompanies();
-    const draftId = crypto.randomUUID();
-    const saved = await forTenant({ orgId: b.orgId, placement: { tier: "shared" } }, (db) =>
-      submitDraftOrder(db, envelopeOf(b), draftId, { customerEmail: B_EMAIL, orderDate: "2025-06-01", items: [{ product: B_PRODUCT, quantity: 1 }] }),
-    );
-    expect(saved.alreadySaved).toBe(false);
-    const mine = await asOwnerBypassingRls(a.orgId, (db) =>
-      submitDraftOrder(db, envelopeOf(a), draftId, {
-        customerEmail: "ayesha@khanstationers.pk",
-        orderDate: "2025-06-01",
-        items: [{ product: "Stapler Heavy Duty", quantity: 1 }],
-      }),
-    );
-    expect(mine.alreadySaved).toBe(false);
-    expect(JSON.stringify(mine)).not.toContain(B_PRODUCT);
-  });
-
-  it("bulk_import_orders never finds or changes B's import of the same file, even without row-level security", async () => {
-    const { a, b } = await twoCompanies();
-    const file = { fileHash: "ab".repeat(32), totalRows: 3 };
-    const theirs = await forTenant({ orgId: b.orgId, placement: { tier: "shared" } }, (db) => startImport(db, b.orgId, { userId: b.userId, ...file }));
-    await asOwnerBypassingRls(a.orgId, async (db) => {
-      const mine = await startImport(db, a.orgId, { userId: a.userId, ...file });
-      expect(mine.isNew).toBe(true);
-      expect(mine.record.import_id).not.toBe(theirs.record.import_id);
-      await markQueued(db, a.orgId, theirs.record.import_id);
-      const { rows } = await db.query("SELECT status FROM imports WHERE org_id = $1 AND import_id = $2", [b.orgId, theirs.record.import_id]);
-      expect(rows).toEqual([{ status: "sending" }]);
-    });
-  });
-
-  it("the import consumer and get_import_status can't reach B's import, customers or products, even without row-level security", async () => {
-    const { a, b } = await twoCompanies();
-    const id = await forTenant({ orgId: b.orgId, placement: { tier: "shared" } }, async (db) => {
-      const { record } = await startImport(db, b.orgId, { userId: b.userId, fileHash: "cd".repeat(32), totalRows: 2 });
-      await failRows(db, b.orgId, record.import_id, [{ row: 2, reason: "B's row" }]);
-      return record.import_id;
-    });
-    await asOwnerBypassingRls(a.orgId, async (db) => {
-      expect(await findImport(db, a.orgId, id)).toBeUndefined();
-      expect(await handledRows(db, a.orgId, id, [2])).toEqual(new Set());
-      // Even with B's own user ID: the company alone must be enough.
-      expect(await importProgress(db, a.orgId, b.userId, id)).toBeNull();
-      expect(await importProgress(db, a.orgId, b.userId, null)).toBeNull();
-      const row = { row: 2, orderDate: "2025-06-01", customerEmail: B_EMAIL, product: B_PRODUCT, quantity: 1, unitPrice: null };
-      expect(await lookUp(db, a.orgId, [row])).toEqual([{ customerId: null, productId: null }]);
-      await refuseImport(db, a.orgId, id, "A tried");
-      expect((await findImport(db, b.orgId, id))?.status).toBe("sending");
-    });
-  });
-
-  it("events: neither the outbox nor the monthly total can see B's rows, even without row-level security", async () => {
-    const { a, b } = await twoCompanies();
-    const theirs = await asOwnerCommitting(b.orgId, async (db) => {
-      await insertOrder(db, envelopeOf(b), { customerEmail: B_EMAIL, orderDate: "2025-07-01", items: [{ product: B_PRODUCT, quantity: 1 }] });
-      await db.query(
-        "INSERT INTO company_settings (org_id, currency, fiscal_year_start_month, sales_threshold, monthly_target, updated_by) VALUES ($1, 'PKR', 7, 1, 1, 'test')",
-        [b.orgId],
-      );
-      return (await eventsAfter(db, b.orgId, 0, 100)).at(-1)!;
-    });
-    await asOwnerBypassingRls(a.orgId, async (db) => {
-      expect(await findEvent(db, a.orgId, theirs.eventId)).toBeUndefined();
-      expect(await startAfter(db, a.orgId, null, undefined)).toEqual({ after: 0, truncated: false });
-      expect(await recentEvents(db, a.orgId, { after: null, limit: 50 })).toEqual({ events: [], last: 0, hasMore: false });
-      // A has no target of its own, so B's must not be used for A's orders, nor A's call record anything for B.
-      const { rows } = await db.query<{ order_id: number }>("SELECT order_id FROM orders WHERE org_id = $1", [b.orgId]);
-      await recordThresholdReached(db, envelopeOf(a), rows.map((r) => r.order_id));
-      expect(await eventsAfter(db, a.orgId, 0, 100)).toEqual([]);
-    });
-  });
-
-  it("sales report tasks", async () => {
-    // A report of company B, waiting for its starter's answer.
-    const { a, b } = await twoCompanies();
-    const id = await asOwnerCommitting(b.orgId, async (db) => {
-      const { row } = await startOrFindReport(db, b.orgId, b.userId, 2024, 2025);
-      await db.query("UPDATE sales_reports SET status = 'awaiting_confirmation', orders_total = 1 WHERE report_id = $1", [row.report_id]);
-      return row.report_id;
-    });
-    await asOwnerBypassingRls(a.orgId, async (db) => {
-      // Even with B's own user ID: the company alone must be enough.
-      expect(await findOwnReport(db, a.orgId, b.userId, id)).toBeUndefined();
-      expect((await startOrFindReport(db, a.orgId, b.userId, 2024, 2025)).row.report_id).not.toBe(id);
-      expect(await cancelReport(db, a.orgId, id, "A tried")).toBe(false);
-      await resumeReport(db, a.orgId, id);
-      await askToConfirm(db, a.orgId, id, 99);
-      expect(await findOwnReport(db, b.orgId, b.userId, id)).toMatchObject({ status: "awaiting_confirmation", orders_total: 1 });
-    });
-    await asOwnerCommitting(b.orgId, (db) => cancelReport(db, b.orgId, id, "test cleanup"));
   });
 });
 
+describe("query check: products, suppliers and orders", () => {
+  /** A's own rows, as the connector, and the same as the owner without row-level security. */
+  const same = async (name: string, fn: (db: Client, org: string) => Promise<unknown>) => {
+    const [rls, own] = await bothWays(fn);
+    expect(JSON.stringify(rls).length, name).toBeGreaterThan(50); // not two empty answers
+    expect(own, name).toEqual(rls);
+  };
 
+  it("every query that reads", async () => {
+    const { a } = await twoCompanies();
+    const ids = await idsOf(a.orgId);
+    const product = ids.products["Hand soap"];
+    const supplier_id = ids.suppliers["Noor Distributors"];
+    await same("readStock", (db, org) => readStock(db, org, {}, 50));
+    await same("readStock, low", (db, org) => readStock(db, org, { search: "soap", lowOnly: true }, 50));
+    await same("readMovements", (db, org) => readMovements(db, org, product, 50));
+    await same("readSuppliers", (db, org) => readSuppliers(db, org, {}, 50));
+    await same("findSupplier", (db, org) => findSupplier(db, org, { supplier_id }));
+    await same("readOrders", (db, org) => readOrders(db, org, {}, 50));
+    await same("readOrder", (db, org) => readOrder(db, org, 1001)); // B has a PO-1001 too
+    await same("readDashboard", (db, org) => readDashboard(db, org, PARTS, 30));
+    await same("readReorder", (db, org) => readReorder(db, org, {}));
+    await same("readReorder, products", (db, org) => readReorder(db, org, { products: [{ product_id: product }] }));
+    await same("planProducts", (db, org) => planProducts(db, org, [{ product_id: product, supplier_id, unit_cost: 1 }, { name: "Shampoo", size: "200 ml" }]));
+  });
+
+  it("every query that writes: as the owner, with A's company, B's rows stay as they are and B's IDs are unknown", async () => {
+    const { a, b } = await twoCompanies();
+    const mine = await idsOf(a.orgId);
+    const theirs = await idsOf(b.orgId);
+    const product_id = mine.products["Hand soap"];
+    const supplier_id = mine.suppliers["Noor Distributors"];
+    const foreign = { product_id: Object.values(theirs.products)[0], supplier_id: Object.values(theirs.suppliers)[0] };
+
+    const all = async (db: Client) => {
+      const rows: unknown[] = [];
+      for (const t of STOCK_TABLES) rows.push((await db.query(`SELECT to_jsonb(t) AS row FROM ${t} t WHERE org_id = $1 ORDER BY to_jsonb(t)::text`, [b.orgId])).rows);
+      return rows;
+    };
+    await asOwnerBypassingRls(a.orgId, async (db) => {
+      const before = await all(db);
+      const line = { product_id, quantity: 2 };
+      await recordMovement(db, a.orgId, a.userId, { product_id, kind: "received", quantity: 2 });
+      await recordCounts(db, a.orgId, a.userId, [{ product_id, counted: 5 }]);
+      const made = await saveDraft(db, a.orgId, a.userId, { supplier_id, lines: [line] });
+      // The sample's draft: PO-1003. B's numbers 1001 and 1002 are A's as well.
+      await saveDraft(db, a.orgId, a.userId, { po: 1003, supplier_id, lines: [line] });
+      await placeOrder(db, a.orgId, a.userId, 1003);
+      await receiveDelivery(db, a.orgId, a.userId, 1002);
+      await cancelOrder(db, a.orgId, a.userId, Number(made.order_number.slice(3)));
+      await saveSupplier(db, a.orgId, { supplier_id, phone: "111" });
+      await saveProducts(db, a.orgId, [{ product_id, reorder_point: 1, supplier_id, unit_cost: 1, category: "Paper" }, { name: "Stapler", unit: "piece" }]);
+      expect(await all(db)).toEqual(before);
+
+      for (const attempt of [
+        () => readMovements(db, a.orgId, foreign.product_id, 5),
+        () => readReorder(db, a.orgId, { supplier_id: foreign.supplier_id }),
+        () => readReorder(db, a.orgId, { products: [{ product_id: foreign.product_id }] }),
+        () => lockLevels(db, a.orgId, [foreign.product_id]),
+        () => findSupplier(db, a.orgId, foreign),
+        () => saveDraft(db, a.orgId, a.userId, { supplier_id: foreign.supplier_id, lines: [line] }),
+        () => saveDraft(db, a.orgId, a.userId, { supplier_id, lines: [{ product_id: foreign.product_id, quantity: 1 }] }),
+        () => saveProducts(db, a.orgId, [{ product_id: foreign.product_id, name: "Taken" }]),
+        () => saveProducts(db, a.orgId, [{ product_id, supplier_id: foreign.supplier_id }]),
+      ]) {
+        await expect(attempt()).rejects.toThrow(/Your company has no (product|supplier)/);
+      }
+    });
+  });
+});
 
 describe("query check: every tool reaches the database through forTenant", () => {
   // Static, because a forgotten forTenant fails closed (no rows) rather than
   // leaking, and a tool that returns nothing can look like "no data yet".
-  it("no tool, resource or query module opens its own connection", () => {
+  it("no tool or query module opens its own connection", () => {
     // The source files are read in Node by vitest.config.ts (the Workers
     // runtime can't read the project's files) and passed in as a binding.
-    const files = Object.entries(env.TEST_SOURCES).filter(([path]) =>
-      /^src\/(tools|resources|sales|prompts|imports|reports|tasks|events)\//.test(path),
-    );
-    expect(files.length).toBeGreaterThan(10);
+    const files = Object.entries(env.TEST_SOURCES).filter(([path]) => !/^src\/db\//.test(path));
+    expect(files.length).toBeGreaterThan(25);
     const offenders = files
       // Type-only imports (import type { Client } from "pg") are fine: they
       // vanish at build time and open nothing.

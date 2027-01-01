@@ -4,8 +4,8 @@ import { Client } from "pg";
 /**
  * Test-only: runs `fn` as the OWNER role (neondb_owner) on the test run's
  * database, for setup and inspection the connector role is not allowed to
- * do: seeding companies with copy_demo_sales, reading schema_migrations,
- * inserting customers to test constraints.
+ * do: reading the audit log and schema_migrations, giving a company a plan,
+ * moving one to the dedicated tier.
  *
  * The Worker's own code always goes through src/db/client.ts (the
  * HYPERDRIVE binding, as stockroom_app). Tests that check what the server

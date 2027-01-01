@@ -10,13 +10,15 @@ export interface FormProps extends PartProps {
   saving: boolean;
   /** Why the last try failed. What was filled in stays. (error, from PartProps, replaces the whole form.) */
   saveError?: string | null;
+  /** Leaves the form without saving, when there is something to go back to. */
+  onBack?: () => void;
 }
 
 /**
  * Something the user fills in and sends. It saves nothing by itself: the widget
  * calls a tool through the host, as the signed-in user, and the server checks it.
  */
-export function Form({ children, onSubmit, submitLabel, ready, saving, saveError, ...props }: FormProps) {
+export function Form({ children, onSubmit, submitLabel, ready, saving, saveError, onBack, ...props }: FormProps) {
   const submit = (event: FormEvent) => {
     event.preventDefault();
     onSubmit();
@@ -26,9 +28,16 @@ export function Form({ children, onSubmit, submitLabel, ready, saving, saveError
       <form className="form" onSubmit={submit}>
         {children}
         {saveError && <p className="w-error">{saveError}</p>}
-        <button type="submit" className="primary" disabled={!ready || saving}>
-          {saving ? "Saving…" : submitLabel}
-        </button>
+        <div className="actions">
+          <button type="submit" className="primary" disabled={!ready || saving}>
+            {saving ? "Saving…" : submitLabel}
+          </button>
+          {onBack && (
+            <button type="button" onClick={onBack} disabled={saving}>
+              Go back
+            </button>
+          )}
+        </div>
       </form>
     </Part>
   );

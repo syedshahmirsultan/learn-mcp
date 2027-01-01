@@ -26,7 +26,7 @@ export function noteError(err: unknown): void {
 
 /**
  * An error as one short word to count and filter by, never its message: a
- * message can quote a customer's row. Examples: "postgres_23505" (a Postgres
+ * message can quote a company's row. Examples: "postgres_23505" (a Postgres
  * error code), "ECONNREFUSED", "timeout", "TypeError".
  */
 export function errorType(err: unknown): string {

@@ -99,7 +99,7 @@ async function handleEvent(event: Stripe.Event, requestId: string): Promise<Resp
 
 /**
  * Does this subscription give its plan? past_due does: the last payment failed
- * and Stripe is still trying (the owner's decision, plan.md, section 7). One
+ * and Stripe is still trying (the owner's decision in step 20). One
  * that was cancelled but is paid until the end of the month is still "active".
  * Everything else (unpaid, canceled, incomplete, paused) means Free.
  */

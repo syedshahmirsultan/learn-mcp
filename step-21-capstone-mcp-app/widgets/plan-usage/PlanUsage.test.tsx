@@ -15,24 +15,25 @@ const plan = {
   plan_name: "Free",
   month: "2027-01",
   resets_on: "2027-02-01",
-  usage: [
-    { kind: "toolCalls", used: 40, limit: 100 },
-    { kind: "reportYears", used: 1, limit: 1 },
-    { kind: "importedRows", used: 0, limit: 100 },
-  ],
+  usage: [{ kind: "toolCalls", used: 40, limit: 100 }],
   ends_on: null,
   payment_failed: false,
 };
 const text = () => document.body.textContent;
 
 describe("PlanUsage", () => {
-  it("shows the plan, and each limit with a bar", () => {
+  it("shows the plan, and its limit with a bar", () => {
     hostSends({ result: plan });
     render(<PlanUsage />);
     expect(text()).toContain("Free");
     expect(text()).toContain("of 100, 60 left");
-    expect(text()).toContain("All 1 used");
     expect(screen.getByRole("progressbar", { name: "Tool calls" }).getAttribute("aria-valuenow")).toBe("40");
+  });
+
+  it("says when a limit is used up", () => {
+    hostSends({ result: { ...plan, usage: [{ kind: "toolCalls", used: 100, limit: 100 }] } });
+    render(<PlanUsage />);
+    expect(text()).toContain("All 100 used");
   });
 
   it("has nothing to buy in it: no price, link, button or field, and it calls no tool", () => {

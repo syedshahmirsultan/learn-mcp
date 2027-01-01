@@ -13,11 +13,11 @@ import { callTool, request, rpc } from "./rpc";
 // The log line and the trace of a tool call: right, complete, and with
 // nothing in them that is secret or personal (OBSERVABILITY.md).
 
-let ana: TestUser; // an admin
-let ben: TestUser; // a plain member of Ana's company
+let ana: TestUser; // a manager
+let ben: TestUser; // staff of Ana's company
 beforeAll(async () => {
   [ana, ben] = await Promise.all([signUpTestUser("Ana Logged"), signUpTestUser("Ben Logged")]);
-  await env.AUTH_DB.prepare("INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?1, ?2, ?3, 'member', ?4)")
+  await env.AUTH_DB.prepare("INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?1, ?2, ?3, 'staff', ?4)")
     .bind(crypto.randomUUID(), ana.orgId, ben.userId, new Date().toISOString())
     .run();
   ben = { ...ben, orgId: ana.orgId, token: await accessTokenFor(ben.userId, ana.orgId) };
@@ -53,12 +53,12 @@ describe("one JSON line per tool call", { timeout: 120_000 }, () => {
   });
 
   it("tells a user's mistake, a refusal and a question from a success", async () => {
-    const readOnly = await accessTokenFor(ana.userId, ana.orgId, undefined, undefined, { scope: "sales:read" });
+    const readOnly = await accessTokenFor(ana.userId, ana.orgId, undefined, undefined, { scope: "inventory:read" });
     const calls: [string, object, string, string, string | null][] = [
-      ["list_orders", { limit: 5000 }, ana.token, "tool_error", "invalid_input"],
-      ["create_order", { customerEmail: "nobody@nowhere.example", items: [{ product: "Green Tea (100 bags)", quantity: 1 }] }, ana.token, "tool_error", "refused"],
+      ["update_company_settings", { currency: "ZZZ" }, ana.token, "tool_error", "invalid_input"],
+      ["remove_member", { email: "nobody@nowhere.example" }, ana.token, "tool_error", "refused"],
       ["remove_member", { email: "ana@example.com" }, ben.token, "forbidden", "role"],
-      ["clear_draft", {}, readOnly, "forbidden", "missing_scope"],
+      ["upgrade_plan", { plan: "pro" }, readOnly, "forbidden", "missing_scope"],
       ["invite_member", { email: "new@example.com" }, ana.token, "asked", null],
     ];
     for (const [tool, args, token, result, error_type] of calls) {
@@ -75,10 +75,10 @@ describe("one JSON line per tool call", { timeout: 120_000 }, () => {
 
     written = [];
     await runInDurableObject(userState(ben), (_instance, ctx) => {
-      for (let i = 0; i < WRITE_LIMIT; i++) ctx.storage.sql.exec("INSERT INTO write_calls (called_at) VALUES (?)", Date.now());
+      for (let i = 0; i < WRITE_LIMIT; i++) ctx.storage.sql.exec("INSERT INTO calls (kind, called_at) VALUES ('write', ?)", Date.now());
     });
-    await callTool("add_to_draft", { orderDate: "2026-01-15" }, ben.token);
-    expect(lines()).toEqual([expect.objectContaining({ tool: "add_to_draft", result: "rate_limited", error_type: "rate_limit" })]);
+    await callTool("update_company_settings", { currency: "USD" }, ben.token);
+    expect(lines()).toEqual([expect.objectContaining({ tool: "update_company_settings", result: "rate_limited", error_type: "rate_limit" })]);
 
     written = [];
     await runInDurableObject(userState(ben), (_instance, ctx) => {
@@ -88,12 +88,15 @@ describe("one JSON line per tool call", { timeout: 120_000 }, () => {
     expect(lines()).toEqual([expect.objectContaining({ tool: "whoami", user_id: ben.userId, result: "rate_limited", error_type: "rate_limit" })]);
   });
 
-  it("never holds what was asked or answered: no email, name, order, text or token", async () => {
-    await callTool("create_order", { customerEmail: "ayesha@khanstationers.pk", items: [{ product: "Green Tea (100 bags)", quantity: 3 }] }, ana.token);
-    await callTool("search_sales_policy", { question: "My password is hunter2-Passw0rd, may I give Ayesha Khan 15% off?" }, ana.token);
+  it("never holds what was asked or answered: no email, name, value or token", async () => {
+    await callTool("invite_member", { email: "ayesha@khanstationers.pk" }, ana.token);
+    await callTool("update_company_settings", { currency: "AED", timeZone: "Asia/Muscat" }, ana.token);
     await callTool("list_company_members", {}, ana.token);
     expect(lines()).toHaveLength(3);
-    expect(written.join("\n")).not.toMatch(/@|Khan|Ayesha|Logged|Green Tea|hunter2|15%|eyJ/);
+    // Without the random IDs: one such as 242aed2c would look like the currency.
+    const said = written.join("\n").replaceAll(/"(user_id|org_id|request_id)":"[^"]*"/g, "");
+    expect(said).toContain("invite_member");
+    expect(said).not.toMatch(/@|khan|ayesha|Logged|AED|Muscat|eyJ/i);
   });
 });
 
@@ -145,12 +148,12 @@ describe("spans", { timeout: 120_000 }, () => {
 
   it("a tool call has a span of its own, with the database's inside it", async () => {
     const spans = watch();
-    await callTool("list_orders", { customer: "ayesha@khanstationers.pk" }, ana.token);
+    await callTool("get_company_settings", {}, ana.token);
     const names = spans.map((s) => s.name);
-    expect(names).toContain("tools/call list_orders");
-    expect(names.indexOf("db transaction")).toBeGreaterThan(names.indexOf("tools/call list_orders"));
+    expect(names).toContain("tools/call get_company_settings");
+    expect(names.indexOf("db transaction")).toBeGreaterThan(names.indexOf("tools/call get_company_settings"));
     expect(names).toContain("db connect");
-    expect(spans.find((s) => s.name === "tools/call list_orders")!.labels).toMatchObject({ "gen_ai.tool.name": "list_orders", "app.result": "ok", "app.request_id": lines()[0].request_id });
+    expect(spans.find((s) => s.name === "tools/call get_company_settings")!.labels).toMatchObject({ "gen_ai.tool.name": "get_company_settings", "app.result": "ok", "app.request_id": lines()[0].request_id });
     expect(JSON.stringify(spans)).not.toMatch(/@|khan|eyJ|postgres:\/\//i);
   });
 

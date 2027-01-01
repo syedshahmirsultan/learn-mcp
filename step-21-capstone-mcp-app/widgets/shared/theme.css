@@ -12,6 +12,7 @@
   --w-text-muted: var(--color-text-secondary, #57534e);
   --w-border: var(--color-border-primary, #e7e5e4);
   --w-accent: var(--color-ring-primary, #2563eb);
+  --w-on-accent: var(--color-text-inverse, #ffffff);
   --w-danger: var(--color-text-danger, #b91c1c);
   --w-radius: var(--border-radius-md, 8px);
   --w-font: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
@@ -24,6 +25,7 @@
   --w-text-muted: var(--color-text-secondary, #a8a29e);
   --w-border: var(--color-border-primary, #44403c);
   --w-accent: var(--color-ring-primary, #60a5fa);
+  --w-on-accent: var(--color-text-inverse, #1c1917);
   --w-danger: var(--color-text-danger, #f87171);
 }
 * { box-sizing: border-box; }

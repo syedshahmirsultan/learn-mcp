@@ -2,7 +2,7 @@ import type { Client } from "pg";
 import type { PaidPlan, PlanName } from "./plans";
 
 /**
- * The SQL of the billing tables (migration 0022). Every function runs inside a
+ * The SQL of the billing tables (migration 0005). Every function runs inside a
  * transaction that src/db/tenant.ts opened for one company, and filters by
  * org_id itself as well.
  */

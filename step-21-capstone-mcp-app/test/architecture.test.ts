@@ -21,16 +21,15 @@ it("finds an ID field wherever it hides", () => {
 
 it("no tool takes a company or user ID as input", async () => {
   const { tools } = await everyTool();
-  expect(tools.length).toBeGreaterThan(20);
+  expect(tools.length).toBeGreaterThanOrEqual(8);
   const found = tools.flatMap((t) => fieldNames(t.inputSchema).filter((name) => AN_ID.test(name)).map((name) => `${t.name}: ${name}`));
   expect(found).toEqual([]);
 });
 
-it("no prompt or resource address takes one either", async () => {
-  const { prompts } = (await rpc(1, "prompts/list", {})).result;
-  expect(prompts.length).toBeGreaterThan(0);
-  const args = prompts.flatMap((p: { arguments?: { name: string }[] }) => (p.arguments ?? []).map((a) => a.name));
+it("no resource address takes one either, and there are no prompts", async () => {
+  // A prompt added later needs the same check on its arguments.
+  expect((await rpc(1, "prompts/list", {})).result?.prompts ?? []).toEqual([]);
   const templates = (await rpc(2, "resources/templates/list", {})).result?.resourceTemplates ?? [];
   const parts = templates.flatMap((t: { uriTemplate: string }) => t.uriTemplate.match(/\w+(?=[,}*])/g) ?? []);
-  expect([...args, ...parts].filter((name) => AN_ID.test(name))).toEqual([]);
+  expect(parts.filter((name: string) => AN_ID.test(name))).toEqual([]);
 });

@@ -6,13 +6,11 @@ import { forTenant } from "../src/db/tenant";
 import { signUpTestUser, type TestUser } from "./auth";
 import { withOwnerDb } from "./owner-db";
 import { callConfirmed, callTool, request } from "./rpc";
-import { seedDemoInto } from "./sales";
+import { saveSettings } from "./two-companies";
 
 // The tenant router: a shared-tier company's queries go to the shared
 // database, a dedicated company's go to its own (HYPERDRIVE_ENTERPRISE_1),
 // and the tools can't tell the difference.
-
-const ENTERPRISE_MARKER = "Zenterprise";
 
 /** Routes `user`'s company to the dedicated database (as the operator would, with db:set-tenant). */
 async function makeDedicated(user: TestUser, binding = "HYPERDRIVE_ENTERPRISE_1"): Promise<void> {
@@ -24,24 +22,20 @@ async function makeDedicated(user: TestUser, binding = "HYPERDRIVE_ENTERPRISE_1"
   );
 }
 
-const ordersIn = (database: "shared" | "enterprise", orgId: string) =>
-  withOwnerDb(async (db) => (await db.query<{ n: number }>("SELECT count(*)::int AS n FROM orders WHERE org_id = $1", [orgId])).rows[0].n, database);
+/** How many settings rows (0 or 1) the company has in this database. */
+const settingsIn = (database: "shared" | "enterprise", orgId: string) =>
+  withOwnerDb(async (db) => (await db.query<{ n: number }>("SELECT count(*)::int AS n FROM company_settings WHERE org_id = $1", [orgId])).rows[0].n, database);
 
 let setup: Promise<{ ana: TestUser; ed: TestUser }> | undefined;
-/** Ana: shared tier, demo data in the shared database. Ed: dedicated, demo data plus a marked customer in his own. */
+/** Ana: shared tier, settings in the shared database. Ed: dedicated, settings in his own. */
 function companies() {
   return (setup ??= (async () => {
     const [ana, ed] = await Promise.all([signUpTestUser("Ana (shared)"), signUpTestUser("Ed (enterprise)")]);
     await makeDedicated(ed);
-    await Promise.all([seedDemoInto(ana.orgId), seedDemoInto(ed.orgId, "enterprise")]);
-    await withOwnerDb(
-      (db) =>
-        db.query("INSERT INTO customers (org_id, name, email, city) VALUES ($1, $2, 'buyer@enterprise.test', 'Gwadar')", [
-          ed.orgId,
-          `${ENTERPRISE_MARKER} Buyer`,
-        ]),
-      "enterprise",
-    );
+    await Promise.all([
+      saveSettings(ana, { currency: "PKR", timeZone: "Asia/Karachi" }),
+      saveSettings(ed, { currency: "AED", timeZone: "Asia/Muscat" }, "enterprise"),
+    ]);
     return { ana, ed };
   })());
 }
@@ -55,50 +49,42 @@ describe("the tenant router", () => {
 
   it("serves a dedicated company from its own database", async () => {
     const { ed } = await companies();
-    // Ed has no rows at all in the shared database; all 119 orders come from his own.
-    expect(await ordersIn("shared", ed.orgId)).toBe(0);
-    const res = await callTool("answer_business_question", { question: "average_order_value" }, ed.token);
-    expect(res.result.structuredContent.rows[0]).toMatchObject({ orders: 119, revenue: 1127970 });
+    // Ed has no row at all in the shared database: what he sees comes from his own.
+    expect(await settingsIn("shared", ed.orgId)).toBe(0);
+    const res = await callTool("get_company_settings", {}, ed.token);
+    expect(res.result.structuredContent.settings).toMatchObject({ currency: "AED", timeZone: "Asia/Muscat" });
   });
 
-  it("writes a dedicated company's new order into its own database, not the shared one", async () => {
+  it("writes a dedicated company's change into its own database, not the shared one", async () => {
     const { ed } = await companies();
-    const before = await ordersIn("enterprise", ed.orgId);
-    const res = await callConfirmed(
-      "create_order",
-      { customerEmail: "ayesha@khanstationers.pk", items: [{ product: "Green Tea (100 bags)", quantity: 1 }] },
-      ed.token,
-    );
+    const res = await callConfirmed("update_company_settings", { currency: "USD" }, ed.token);
     expect(res.result.isError, JSON.stringify(res.result.content)).toBeFalsy();
-    expect(await ordersIn("enterprise", ed.orgId)).toBe(before + 1);
-    expect(await ordersIn("shared", ed.orgId)).toBe(0);
+    const saved = await withOwnerDb((db) => db.query("SELECT currency FROM company_settings WHERE org_id = $1", [ed.orgId]), "enterprise");
+    expect(saved.rows).toEqual([{ currency: "USD" }]);
+    expect(await settingsIn("shared", ed.orgId)).toBe(0);
   });
 
-  it("keeps the shared company out of the dedicated database, and the other way round", async () => {
-    const { ana, ed } = await companies();
-    const anaView = JSON.stringify((await callTool("get_sales_summary", { groupBy: "customer" }, ana.token)).result);
-    expect(anaView).not.toContain(ENTERPRISE_MARKER);
-    const edView = JSON.stringify(
-      (await callTool("get_sales_summary", { groupBy: "customer", limit: 50 }, ed.token)).result,
-    );
-    expect(edView).not.toContain(ana.orgId);
+  it("keeps the shared company out of the dedicated database", async () => {
+    const { ana } = await companies();
+    expect(await settingsIn("enterprise", ana.orgId)).toBe(0);
+    expect((await callTool("get_company_settings", {}, ana.token)).result.structuredContent.settings).toMatchObject({ currency: "PKR", timeZone: "Asia/Karachi" });
   });
 
   it("still applies row-level security inside a dedicated database", async () => {
     const { ana, ed } = await companies();
     // Routed to the enterprise database, but with Ana's company set: Ed's rows stay hidden.
     const rows = await forTenant({ orgId: ana.orgId, placement: { tier: "dedicated", binding: "HYPERDRIVE_ENTERPRISE_1" } }, async (db) =>
-      (await db.query<{ n: number }>("SELECT count(*)::int AS n FROM orders")).rows[0].n,
+      (await db.query<{ n: number }>("SELECT count(*)::int AS n FROM company_settings")).rows[0].n,
     );
     expect(rows).toBe(0);
-    expect(await ordersIn("enterprise", ed.orgId)).toBeGreaterThan(0);
+    expect(await settingsIn("enterprise", ed.orgId)).toBeGreaterThan(0);
   });
 
   it("refuses (503) a company routed to a binding this Worker doesn't have, never falling back to shared", async () => {
     const user = await signUpTestUser("Misrouted");
-    await seedDemoInto(user.orgId); // data in shared that must NOT be served
+    await saveSettings(user, { currency: "PKR", timeZone: "Asia/Karachi" }); // data in shared that must NOT be served
     await makeDedicated(user, "HYPERDRIVE_DOES_NOT_EXIST");
-    const res = await request(1, "tools/call", { name: "answer_business_question", arguments: { question: "average_order_value" } }, "answer_business_question", user.token);
+    const res = await request(1, "tools/call", { name: "get_company_settings", arguments: {} }, "get_company_settings", user.token);
     expect(res.status).toBe(503);
   });
 });
@@ -140,13 +126,13 @@ describe("the tenants table", () => {
       withOwnerDb(async (db) => (await db.query("SELECT version, checksum FROM schema_migrations ORDER BY version")).rows, database);
     const [shared, enterprise] = await Promise.all([versions("shared"), versions("enterprise")]);
     expect(enterprise).toEqual(shared);
-    expect(shared.length).toBeGreaterThanOrEqual(8);
+    expect(shared.length).toBeGreaterThanOrEqual(5);
   });
 });
 
 describe("no tool knows its tier", () => {
-  it("tools, resources, prompts, skills and sales code never touch the router, a binding or the placement", () => {
-    const files = Object.entries(env.TEST_SOURCES).filter(([path]) => /^src\/(tools|resources|sales|prompts|skills)\//.test(path));
+  it("tools and widgets never touch the router, a binding or the placement", () => {
+    const files = Object.entries(env.TEST_SOURCES).filter(([path]) => /^src\/(tools|widgets)\//.test(path));
     expect(files.length).toBeGreaterThan(10);
     const offenders = files
       .filter(([path, text]) => {
@@ -162,7 +148,7 @@ describe("no tool knows its tier", () => {
   it("a plain withDb with no company set sees nothing in either database (fails closed)", async () => {
     await companies();
     for (const cs of [env.HYPERDRIVE.connectionString, env.HYPERDRIVE_ENTERPRISE_1.connectionString]) {
-      const n = await withDb(cs, async (db) => (await db.query<{ n: number }>("SELECT count(*)::int AS n FROM orders")).rows[0].n);
+      const n = await withDb(cs, async (db) => (await db.query<{ n: number }>("SELECT count(*)::int AS n FROM company_settings")).rows[0].n);
       expect(n).toBe(0);
     }
   });

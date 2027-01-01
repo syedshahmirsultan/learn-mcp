@@ -19,7 +19,7 @@ import { SCOPES, type Scope } from "./scopes";
  *   calls every tool without its scope.
  */
 
-/** Spread into a tool's config: `...needsScope("sales:read")`. */
+/** Spread into a tool's config: `...needsScope("inventory:read")`. */
 export function needsScope(scope: Scope): { scopeChallenge: ScopeChallengeHandler } {
   const check = requireScopes(scope);
   const scopeChallenge: ScopeChallengeHandler = async (context) => {
@@ -61,25 +61,19 @@ function challengeFor(scope: Scope, authInfo: AuthInfo | undefined): ScopeChalle
   };
 }
 
-/** Methods the SDK runs no scope check for. Lists of what the server offers stay open: they hold no company data. */
-const METHOD_SCOPES: Readonly<Record<string, Scope>> = {
-  "tasks/get": "sales:read",
-  "tasks/update": "sales:write",
-  "tasks/cancel": "sales:write",
-  "events/poll": "sales:read",
-  "events/subscribe": "events:subscribe",
-  "events/unsubscribe": "events:subscribe",
-  // A company's own playbook is served as a skill.
-  "skills/list": "sales:read",
-  "skills/get": "sales:read",
-};
-
+/**
+ * The scope for a request that the SDK runs no scope check for. Everything
+ * readable is company data, except the widgets' HTML. Lists of what the server
+ * offers stay open: they hold no company data. A new method with company data
+ * (a task, an event) must be added here.
+ */
 function scopeOfMethod(message: unknown): Scope | undefined {
   const { method, params } = (message ?? {}) as { method?: unknown; params?: { uri?: unknown } };
-  if (typeof method !== "string") return undefined;
-  // Everything readable is company data, except the widgets' HTML.
-  if (method === "resources/read") return String(params?.uri).startsWith("ui://") ? undefined : "sales:read";
-  return Object.hasOwn(METHOD_SCOPES, method) ? METHOD_SCOPES[method] : undefined;
+  // A skill holds no company data, but it is of use only with the tools that
+  // need this scope, and its files are read through resources/read anyway.
+  if (method === "skills/list" || method === "skills/get") return "inventory:read";
+  if (method !== "resources/read") return undefined;
+  return String(params?.uri).startsWith("ui://") ? undefined : "inventory:read";
 }
 
 /**

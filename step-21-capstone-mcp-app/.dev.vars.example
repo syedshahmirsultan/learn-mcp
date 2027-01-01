@@ -19,5 +19,5 @@ BETTER_AUTH_URL=http://localhost:8787
 # API credits, do the manual pass in evals/manual-pass.md instead.
 # ANTHROPIC_API_KEY=
 # STAGING_MCP_URL=https://learn-mcp-step-21-staging.<your-subdomain>.workers.dev/mcp
-# An access token that allows sales:read only. It lasts an hour.
+# An access token that allows inventory:read only. It lasts an hour.
 # STAGING_MCP_TOKEN=

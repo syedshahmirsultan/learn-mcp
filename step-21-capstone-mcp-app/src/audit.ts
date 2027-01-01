@@ -9,17 +9,16 @@ import type { ServiceEnvelope } from "./tenant/service";
 
 /**
  * THE AUDIT LOG: who called which tool, when, and how it ended (table
- * audit_log, migration 0021).
+ * audit_log, migration 0004).
  *
  * It never takes a tool's arguments, its answer or an error's text, so no
- * secret and no customer's data can get into it. It takes IDs and these words:
+ * secret and none of the company's data can get into it. It takes IDs and these words:
  *
  * - started:      a tool that can change data is about to run
  * - ok:           it did what it was asked
  * - asked:        nothing happened yet, the user was asked to confirm first
  * - forbidden:    the person's role, or the app's scopes, don't allow it
- * - rate_limited: too many calls that change data, or too many searches, or
- *                 the action needs more than is left of the company's plan
+ * - rate_limited: too many calls that change data
  * - error:        it couldn't be done; the Worker's logs say why
  */
 export type AuditResult = "started" | "ok" | "asked" | "forbidden" | "rate_limited" | "error";
@@ -33,7 +32,7 @@ export interface AuditEntry {
 
 /**
  * Adds one row, inside the caller's transaction. Background work uses this
- * directly: the action and its row are then saved together or not at all.
+ * directly (src/billing): the action and its row are then saved together or not at all.
  */
 export async function recordAudit(db: Client, orgId: string, { by, action, result }: AuditEntry): Promise<void> {
   const [type, actor, clientId] = "service" in by ? ["service", by.service, null] : ["user", by.userId, by.clientId?.slice(0, 300) || null];
@@ -143,7 +142,7 @@ export function auditTools(server: McpServer, ctx: TenantContext): void {
           if (!(err instanceof AuditUnavailableError)) throw err;
           return {
             isError: true,
-            content: [{ type: "text", text: `${name} could not start just now, so nothing was changed. Wait a moment and try once more; if it fails again, tell the user the sales service is unavailable.` }],
+            content: [{ type: "text", text: `${name} could not start just now, so nothing was changed. Wait a moment and try once more; if it fails again, tell the user that Stockroom is unavailable.` }],
           };
         }
       },

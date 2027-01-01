@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { ENVIRONMENTS, deployedEnvironment, type Environment } from "../environments";
-import { shortName } from "../src/observe/spans";
 
 const all = Object.entries(ENVIRONMENTS);
 /** Every name and ID of one environment. IDs of only zeros stand for "local" or "not created yet". */
 const identities = (e: Environment) =>
-  [e.worker, e.url, ...e.domains, e.authDb.name, e.authDb.id, e.settingsCacheId, ...Object.values(e.hyperdrive)].filter((v) => !/^[0-]+$/.test(v));
+  [e.worker, e.url, ...e.domains, e.authDb.name, e.authDb.id, ...Object.values(e.hyperdrive)].filter((v) => !/^[0-]+$/.test(v));
 
 describe("the environments", () => {
-  it("share no Worker, address, database, cache or Hyperdrive config", () => {
+  it("share no Worker, address, database or Hyperdrive config", () => {
     const seen = all.flatMap(([, e]) => identities(e));
     expect(seen.filter((v, i) => seen.indexOf(v) !== i)).toEqual([]);
   });
@@ -26,9 +25,5 @@ describe("the environments", () => {
     expect(deployedEnvironment("staging")).toBe(ENVIRONMENTS.staging);
     expect(() => deployedEnvironment(undefined)).toThrow("staging or production");
     expect(() => deployedEnvironment("prod")).toThrow("staging or production");
-  });
-
-  it("give the same span names in each", () => {
-    for (const [, e] of all) expect(shortName(`${e.worker}-order-imports-dlq`)).toBe("order-imports-dlq");
   });
 });

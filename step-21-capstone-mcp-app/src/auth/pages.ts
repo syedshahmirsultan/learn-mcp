@@ -10,12 +10,12 @@
  *
  * and one more, outside the connect flow:
  *
- *   4. ACCEPT_INVITATION_PAGE  accept an invitation an admin made with the
+ *   4. ACCEPT_INVITATION_PAGE  accept an invitation a manager made with the
  *      invite_member tool. It needs a signed-in browser session, and Better
  *      Auth's /organization/accept-invitation only accepts for a user whose
  *      VERIFIED email matches the invitation.
  *
- *   5. PLANS_PAGE  the company's plan, and for an admin the links to Stripe's
+ *   5. PLANS_PAGE  the company's plan, and for a manager the links to Stripe's
  *      own pages to pay, change or cancel (src/billing/routes.ts). It takes no
  *      card details, and coming back to it from Stripe changes nothing.
  *
@@ -81,8 +81,8 @@ ${script}</script></body></html>`;
 
 const LOGIN_HTML = page(
   "Sign in",
-  `<h1>Sign in to Stockroom sales</h1>
-  <p class="muted">An app (such as Claude or ChatGPT) wants to connect to your company's sales data.</p>
+  `<h1>Sign in to Stockroom Inventory</h1>
+  <p class="muted">An app (such as Claude or ChatGPT) wants to connect to your company's stock data.</p>
   <form id="form">
     <div id="name-row" hidden><label for="name">Your name</label><input id="name" autocomplete="name"></div>
     <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
@@ -144,7 +144,7 @@ const COMPANY_HTML = page(
 
 const CONSENT_HTML = page(
   "Allow access?",
-  `<h1>Allow <span id="client">this app</span> to use Stockroom sales?</h1>
+  `<h1>Allow <span id="client">this app</span> to use Stockroom Inventory?</h1>
   <p>It will act as you in <strong id="company">your company</strong>, and it will be able to:</p>
   <ul id="scopes"></ul>
   <p class="muted">It can never do more than you can. The app chose the name shown above itself, and we haven't checked it. <span id="client-host"></span></p>
@@ -200,7 +200,7 @@ const CONSENT_HTML = page(
 
 const ACCEPT_INVITATION_HTML = page(
   "Join a company",
-  `<h1>Join a company on Stockroom sales</h1>
+  `<h1>Join a company on Stockroom Inventory</h1>
   <div id="signin" hidden>
     <p>Sign in with the email address the invitation was sent to.</p>
     <form id="form">
@@ -212,7 +212,7 @@ const ACCEPT_INVITATION_HTML = page(
   </div>
   <div id="invite" hidden>
     <p>Signed in as <strong id="me"></strong>.</p>
-    <p>You've been invited to join <strong id="company">a company</strong> as <strong id="role">member</strong>.</p>
+    <p>You've been invited to join <strong id="company">a company</strong> as <strong id="role">staff</strong>.</p>
     <button id="accept">Accept</button> <button id="reject">Decline</button>
   </div>
   <p id="done" hidden></p>`,
@@ -220,7 +220,7 @@ const ACCEPT_INVITATION_HTML = page(
   const id = new URLSearchParams(location.search).get("id") || "";
   const show = (el) => { for (const x of ["signin", "invite"]) document.getElementById(x).hidden = x !== el; };
   async function load() {
-    if (!id) return showError("This link has no invitation in it. Ask your admin for the link again.");
+    if (!id) return showError("This link has no invitation in it. Ask your manager for the link again.");
     const session = await api("/get-session").catch(() => null);
     if (!session || !session.user) return show("signin");
     document.getElementById("me").textContent = session.user.email;
@@ -245,7 +245,7 @@ const ACCEPT_INVITATION_HTML = page(
       const done = document.getElementById("done");
       done.hidden = false;
       done.textContent = accept
-        ? "Done: you're now a member. To work in this company from Claude or ChatGPT, reconnect the app and choose it on the company screen."
+        ? "Done: you've joined. To work in this company from Claude or ChatGPT, reconnect the app and choose it on the company screen."
         : "You declined the invitation.";
     } catch (err) { showError(err); }
   }
@@ -258,7 +258,7 @@ const number = (n: number) => n.toLocaleString("en-US");
 const PLAN_ROWS = Object.entries(PLANS)
   .map(
     ([id, p]) => `<section id="plan-${id}"><h2>${p.name}, $${p.usd} a month <span class="muted" hidden>(your plan)</span></h2>
-    <p>${number(p.toolCalls)} tool calls, ${p.reportYears} report ${p.reportYears === 1 ? "year" : "years"} and ${number(p.importedRows)} imported rows a month.</p>
+    <p>${number(p.toolCalls)} tool calls a month.</p>
     ${id === "free" ? "" : `<button data-plan="${id}" hidden>Pay for ${p.name} on Stripe</button>`}</section>`,
   )
   .join("\n  ");
@@ -267,7 +267,7 @@ const PLANS_HTML = page(
   "Your company's plan",
   `<h1>Your company's plan</h1>
   <div id="signin" hidden>
-    <p>Sign in with your Stockroom sales account.</p>
+    <p>Sign in with your Stockroom Inventory account.</p>
     <form id="form">
       <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
       <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" minlength="10" required>
@@ -279,7 +279,7 @@ const PLANS_HTML = page(
     <p id="now" role="status"></p>
   ${PLAN_ROWS}
     <button id="manage" hidden>Manage payment on Stripe</button>
-    <p class="muted">One price for the whole company, with as many members as you like. You pay on Stripe's page, and this server never sees your card.</p>
+    <p class="muted">One price for the whole company, with as many people as you like. You pay on Stripe's page, and this server never sees your card.</p>
   </div>`,
   `
   const $ = (id) => document.getElementById(id);
@@ -301,16 +301,16 @@ const PLANS_HTML = page(
   }
   function show(p) {
     shown = p;
-    const admin = p.role === "admin";
+    const manager = p.role === "manager";
     for (const label of document.querySelectorAll("h2 span")) label.hidden = label.closest("section").id !== "plan-" + p.plan;
-    for (const button of document.querySelectorAll("button[data-plan]")) button.hidden = !admin || p.plan !== "free";
-    $("manage").hidden = !admin || !p.canManage;
+    for (const button of document.querySelectorAll("button[data-plan]")) button.hidden = !manager || p.plan !== "free";
+    $("manage").hidden = !manager || !p.canManage;
     const lines = [];
     if (paid && p.plan === "free") lines.push("Waiting for Stripe to confirm the payment. This can take a minute.");
     if (p.status === "past_due") lines.push("The last payment failed. Stripe will try again. Check the card under Manage payment.");
     if (p.plan !== "free" && p.cancelsAt) lines.push("Cancelled. The plan ends on " + day(p.cancelsAt) + ".");
     else if (p.plan !== "free" && p.periodEnd) lines.push("Paid until " + day(p.periodEnd) + ", then it renews.");
-    if (!admin) lines.push("Only an admin of your company can change the plan.");
+    if (!manager) lines.push("Only a manager of your company can change the plan.");
     $("now").textContent = lines.join(" ");
   }
   async function go(path, body) {

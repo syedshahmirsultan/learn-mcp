@@ -7,9 +7,9 @@
  * and compares the structured result with the oracle's answer.
  *
  * You sign in yourself: the script opens the server's own sign-in page twice,
- * once for each test user, and gets a read-only token (sales:read) that lasts
+ * once for each test user, and gets a read-only token (inventory:read) that lasts
  * an hour. The tokens stay in memory: they are never printed or saved.
- * It calls read-only tools and changes no sales data. (Each run adds one app
+ * It calls read-only tools and changes no business data. (Each run adds one app
  * registration to the sign-in database, as any new MCP app does.)
  * The results go to verification/oracle-results.md.
  */
@@ -34,7 +34,7 @@ interface Case {
   expect?: unknown;
   /** Instead of an answer: the server must refuse the call. */
   refused?: true;
-  /** Also: these arguments must give exactly the same result (an order that doesn't exist). */
+  /** Also: these arguments must give exactly the same result (something that doesn't exist). */
   sameAs?: Record<string, unknown>;
 }
 interface ToolResult {
@@ -48,6 +48,8 @@ const oracle = JSON.parse(await readFile(file("oracle-cases.json"), "utf8")) as 
   users: Record<string, Record<UserName, { orgId: string }>>;
   cases: Case[];
 };
+
+if (!oracle.cases.length) stop("verification/oracle-cases.json has no cases yet. The owner chooses them and works out the answers (verification/oracle.md).");
 
 const listener = createServer();
 await new Promise<void>((ready) => listener.listen(0, "127.0.0.1", ready));
@@ -73,7 +75,7 @@ const { client_id: clientId } = await getJson<{ client_id: string }>(endpoints.r
     token_endpoint_auth_method: "none",
     grant_types: ["authorization_code"],
     response_types: ["code"],
-    scope: "sales:read",
+    scope: "inventory:read",
   }),
 });
 
@@ -132,7 +134,7 @@ async function signIn(name: UserName): Promise<string> {
     response_type: "code",
     client_id: clientId,
     redirect_uri: redirectUri,
-    scope: "sales:read",
+    scope: "inventory:read",
     resource: server,
     state,
     code_challenge: createHash("sha256").update(verifier).digest("base64url"),

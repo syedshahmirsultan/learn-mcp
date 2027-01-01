@@ -13,12 +13,6 @@ declare global {
       TEST_ENTERPRISE_OWNER_DATABASE_URL: string;
       /** Every .ts file under src/, as { "src/tools/x.ts": text }, for test/query-check.test.ts. */
       TEST_SOURCES: Record<string, string>;
-      /** policies/<company>/*.md, as { "company-a": [{ documentId, text }] }. */
-      TEST_POLICIES: Record<string, { documentId: string; text: string }[]>;
-      /** evals/retrieval.json and evals/retrieval-baseline.json. */
-      TEST_EVALS: { questions: unknown; baseline: Record<string, { found: number; abstained: number }> };
-      /** "test" in tests: the offline test embedder instead of Workers AI. */
-      EMBEDDINGS: string;
     }
   }
 }

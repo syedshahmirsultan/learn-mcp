@@ -4,7 +4,8 @@ import { withDb } from "../src/db/client";
 import { logFailure } from "../src/tools/errors";
 import { withOwnerDb } from "./owner-db";
 import { callConfirmed } from "./rpc";
-import { B_EMAIL, B_PRODUCT, twoCompanies } from "./two-companies";
+import { COMPANY_TABLES } from "./company-tables";
+import { twoCompanies } from "./two-companies";
 
 /**
  * The gaps row-level security doesn't close by itself (book lesson 19.10),
@@ -22,16 +23,12 @@ describe("row-level security is on, forced, and the same on every company table"
                 coalesce((SELECT json_agg(json_build_object('qual', p.qual, 'check', p.with_check, 'roles', array_to_string(p.roles, ','), 'cmd', p.cmd))
                             FROM pg_policies p WHERE p.schemaname = n.nspname AND p.tablename = c.relname), '[]') AS policies
            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-          WHERE c.relkind IN ('r', 'p') AND n.nspname IN ('public', 'staging')
+          WHERE c.relkind IN ('r', 'p') AND n.nspname = 'public'
             AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'org_id' AND NOT a.attisdropped)
           ORDER BY 1`,
       ),
     );
-    // 10 sales and staging tables, plus tenants (0008), company_settings (0010),
-    // policy_documents and policy_passages (0011), company_playbook (0013), imports (0015), import_rows (0016)
-    // sales_reports (0017), event_outbox (0019), audit_log (0021), and
-    // company_plans, checkout_sessions and stripe_events (0022).
-    expect(rows.length).toBe(23);
+    expect(rows.map((r) => r.table)).toEqual(COMPANY_TABLES.map((t) => `public.${t}`).sort());
     for (const r of rows) {
       expect({ table: r.table, enabled: r.enabled, forced: r.forced }).toEqual({ table: r.table, enabled: true, forced: true });
       // Exactly one policy, for every command and every role, with the same
@@ -54,7 +51,7 @@ describe("what row-level security doesn't cover (lesson 19.10)", () => {
           ORDER BY 1`,
       ),
     );
-    // Each takes one ID and returns one text, the company (migration 0022). Any other is a hole.
+    // Each takes one ID and returns one text, the company (migration 0005). Any other is a hole.
     const config = ["search_path=pg_catalog, pg_temp"];
     expect(rows).toEqual([
       { fn: "company_of_checkout_session(text)", returns: "text", config },
@@ -81,7 +78,7 @@ describe("what row-level security doesn't cover (lesson 19.10)", () => {
         `SELECT r.rolname AS role, n.nspname || '.' || c.relname AS table
            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace,
                 pg_roles r
-          WHERE c.relkind IN ('r', 'p') AND n.nspname IN ('public', 'staging')
+          WHERE c.relkind IN ('r', 'p') AND n.nspname = 'public'
             AND r.rolname IN ('stockroom_app', current_user)
             AND has_table_privilege(r.oid, c.oid, 'TRUNCATE')`,
       ),
@@ -90,33 +87,25 @@ describe("what row-level security doesn't cover (lesson 19.10)", () => {
   });
 
   it("'not found' is identical whether the row is missing or belongs to another company", async () => {
-    const { a } = await twoCompanies();
-    const text = async (args: object) => (await callConfirmed("create_order", args, a.token)).result.content[0].text as string;
-    const item = [{ product: "Stapler Heavy Duty", quantity: 1 }];
-
-    const othersCustomer = await text({ customerEmail: B_EMAIL, items: item });
-    const noSuchCustomer = await text({ customerEmail: "nobody.at.all@nowhere.test", items: item });
-    expect(othersCustomer.replace(B_EMAIL, "<email>")).toBe(noSuchCustomer.replace("nobody.at.all@nowhere.test", "<email>"));
-
-    const ayesha = "ayesha@khanstationers.pk";
-    const othersProduct = await text({ customerEmail: ayesha, items: [{ product: B_PRODUCT, quantity: 1 }] });
-    const noSuchProduct = await text({ customerEmail: ayesha, items: [{ product: "No Such Thing", quantity: 1 }] });
-    expect(othersProduct.replace(B_PRODUCT, "<name>")).toBe(noSuchProduct.replace("No Such Thing", "<name>"));
+    const { a, b } = await twoCompanies();
+    const text = async (email: string) => ((await callConfirmed("remove_member", { email }, a.token)).result.content[0].text as string).replaceAll(email, "<email>");
+    const bEmail = (await env.AUTH_DB.prepare('SELECT email FROM "user" WHERE id = ?1').bind(b.userId).first<{ email: string }>())!.email;
+    expect(await text(bEmail)).toBe(await text("nobody.at.all@nowhere.test"));
   });
 
   it("a database error is logged without the row values Postgres puts in its message and detail", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const pgError = Object.assign(new Error('duplicate key value violates unique constraint "customers_org_id_email_key"'), {
+      const pgError = Object.assign(new Error('duplicate key value violates unique constraint "people_org_id_email_key"'), {
         code: "23505",
         detail: "Key (org_id, email)=(org_secret, someone@private.pk) already exists.",
-        constraint: "customers_org_id_email_key",
-        table: "customers",
+        constraint: "people_org_id_email_key",
+        table: "people",
       });
-      logFailure("create_order", pgError);
+      logFailure("a_tool", pgError);
       const out = JSON.stringify(logged.mock.calls);
       expect(out).toContain("23505");
-      expect(out).toContain("customers_org_id_email_key");
+      expect(out).toContain("people_org_id_email_key");
       expect(out).not.toContain("someone@private.pk");
       expect(out).not.toContain("org_secret");
     } finally {

@@ -5,18 +5,19 @@
  * npm run evals:gate       both parts, as CI runs them before a release (below)
  *
  * Part 1, choice only: reads the tool definitions from the staging server's
- * tools/list, sends Claude each of the 30 prompts (evals/prompts.json) with
+ * tools/list, sends Claude each prompt in evals/prompts.json with
  * them, and checks which tool and arguments it picks. Nothing is run.
  *
  * Part 2, live: the prompts marked `live`, with the staging server attached
  * through the Claude API's MCP connector, which really runs the tools. Only
  * read-only tools are switched on, and the token must not allow writes. The
- * connector returns no widgets: check those by hand (evals/manual-pass.md).
+ * connector returns no widgets: check those by hand.
+ * npm run eval:apps does that (evals/README.md).
  *
  * It needs three values in .dev.vars, which is git-ignored:
  *   ANTHROPIC_API_KEY   from platform.claude.com; each run costs a little
  *   STAGING_MCP_URL     https://.../mcp
- *   STAGING_MCP_TOKEN   an access token with the scope sales:read only, from
+ *   STAGING_MCP_TOKEN   an access token with the scope inventory:read only, from
  *                       the MCP Inspector's Quick OAuth Flow. It lasts an hour.
  * The results go to evals/results.md. EVAL_MODEL picks another model.
  *
@@ -40,22 +41,22 @@ const gate = process.argv.includes("--gate");
 const part = gate ? "both" : (process.argv[2] ?? "both");
 if (!["both", "choice", "live"].includes(part)) stop(`Unknown part "${part}". Use choice, live, or nothing for both.`);
 
-const need = (name: string) => process.env[name] || stop(`${name} is not set (see the top of scripts/evals.ts). Without API credits, do the manual pass: evals/manual-pass.md.`);
+const need = (name: string) => process.env[name] || stop(`${name} is not set (see the top of scripts/evals.ts).`);
 const apiKey = need("ANTHROPIC_API_KEY");
 const staging = deployedEnvironment("staging").url;
 const url = gate ? `${staging}/mcp` : need("STAGING_MCP_URL");
 const token = gate ? await signInAsTestUser(staging, { email: need("EVAL_USER_EMAIL"), password: need("EVAL_USER_PASSWORD") }) : need("STAGING_MCP_TOKEN");
 
 // The second lock on part 2: even a tool wrongly marked read-only can't write with this token.
-const extra = scopesOf(token).filter((s) => ["sales:write", "company:admin", "events:subscribe"].includes(s));
-if (extra.length) stop(`STAGING_MCP_TOKEN also allows ${extra.join(", ")}. Sign in again and allow sales:read only.`);
+const extra = scopesOf(token).filter((s) => ["inventory:write", "purchasing:manage", "company:admin"].includes(s));
+if (extra.length) stop(`STAGING_MCP_TOKEN also allows ${extra.join(", ")}. Sign in again and allow inventory:read only.`);
 
 const prompts = (JSON.parse(await readFile(join(root, "evals", "prompts.json"), "utf8")) as { prompts: EvalPrompt[] }).prompts;
 const tools = await listTools();
 const readOnly = new Set(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name));
 
 const client = new Anthropic({ apiKey });
-const system = `You are a helpful assistant in a chat app. The user is signed in to Stockroom, their company's sales system, and you have its tools. Today is ${new Date().toISOString().slice(0, 10)}.`;
+const system = `You are a helpful assistant in a chat app. The user is signed in to Stockroom, their company's inventory system, and you have its tools. Today is ${new Date().toISOString().slice(0, 10)}.`;
 const spent = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
 
 interface Row extends Verdict {

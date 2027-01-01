@@ -11,8 +11,8 @@ import { errorText } from "../redact";
  * forTenant, which wraps the connection in a transaction for one company.
  *
  * The connection goes through Cloudflare Hyperdrive (the HYPERDRIVE binding),
- * as the connector role stockroom_app (migration 0006), which can read sales
- * and record orders but can't change the schema and has no BYPASSRLS. The
+ * as the connector role stockroom_app (migration 0001), which can read and
+ * record a company's data but can't change the schema and has no BYPASSRLS. The
  * Worker holds no database password: Hyperdrive stores it, and hands the
  * Worker a connection string to its own nearby pool.
  *

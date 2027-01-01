@@ -5,7 +5,7 @@
  *
  * Marks one user's email as verified. This server sends no email, so it can't
  * verify anyone itself, and an invitation can only be accepted with a
- * verified email that matches it (TENANCY.md). Until the server can send a
+ * verified email that matches it. Until the server can send a
  * verification email, the OPERATOR stands in for it: run this only after
  * checking, outside the app, that the person really owns that address.
  * It's a named script rather than a hand-typed query (book lesson 18.14).

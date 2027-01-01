@@ -9,17 +9,15 @@ import type { TenantContext } from "../src/tenant";
 import { accessTokenFor, signUpTestUser, type TestUser } from "./auth";
 import { withOwnerDb } from "./owner-db";
 import { callConfirmed, callTool, request } from "./rpc";
-import { seedDemoInto } from "./sales";
 
-// The audit log (src/audit.ts, migration 0021): who called what, when, and
+// The audit log (src/audit.ts, migration 0004): who called what, when, and
 // how it ended, and nothing else.
 
-let ana: TestUser; // admin
+let ana: TestUser; // manager
 let ben: TestUser; // member of Ana's company
 beforeAll(async () => {
   [ana, ben] = await Promise.all([signUpTestUser("Ana (audit)"), signUpTestUser("Ben (audit)")]);
-  await seedDemoInto(ana.orgId);
-  await env.AUTH_DB.prepare("INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?1, ?2, ?3, 'member', ?4)")
+  await env.AUTH_DB.prepare("INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?1, ?2, ?3, 'staff', ?4)")
     .bind(crypto.randomUUID(), ana.orgId, ben.userId, new Date().toISOString())
     .run();
   ben = { ...ben, orgId: ana.orgId, token: await accessTokenFor(ben.userId, ana.orgId) };
@@ -41,8 +39,8 @@ const NEW_PERSON = "new.person@private.example";
 describe("every tool call", { timeout: 120_000 }, () => {
   it("that reads leaves one row: who, what, when, through which app, and how it ended", async () => {
     const before = Date.now();
-    await callTool("list_orders", { customer: "Khan" }, ana.token);
-    const [row] = await results(ana, "list_orders", ["ok"]);
+    await callTool("get_company_settings", {}, ana.token);
+    const [row] = await results(ana, "get_company_settings", ["ok"]);
     expect(row).toMatchObject({ actor_type: "user", client_id: "test-client", request_id: expect.stringMatching(/^[0-9a-f-]{36}$/) });
     expect(Math.abs(row.at.getTime() - before)).toBeLessThan(120_000);
   });
@@ -59,24 +57,24 @@ describe("every tool call", { timeout: 120_000 }, () => {
     await callTool("remove_member", { email: NEW_PERSON }, ben.token);
     await results(ben, "remove_member", ["started", "forbidden"]);
 
-    const readOnly = await accessTokenFor(ben.userId, ben.orgId, undefined, undefined, { scope: "sales:read" });
-    await request(1, "tools/call", { name: "clear_draft", arguments: {} }, "clear_draft", readOnly);
-    await results(ben, "clear_draft", ["forbidden"]);
+    const readOnly = await accessTokenFor(ben.userId, ben.orgId, undefined, undefined, { scope: "inventory:read" });
+    await request(1, "tools/call", { name: "upgrade_plan", arguments: { plan: "pro" } }, "upgrade_plan", readOnly);
+    await results(ben, "upgrade_plan", ["forbidden"]);
 
-    await callTool("create_order", { customerEmail: "nobody@nowhere.example", items: [{ product: "Green Tea (100 bags)", quantity: 1 }] }, ben.token);
-    await results(ben, "create_order", ["started", "error"]);
+    await callTool("remove_member", { email: "nobody@nowhere.example" }, ana.token);
+    await results(ana, "remove_member", ["started", "error"]);
 
     await runInDurableObject(userState(ben), (_instance, ctx) => {
-      for (let i = 0; i < WRITE_LIMIT; i++) ctx.storage.sql.exec("INSERT INTO write_calls (called_at) VALUES (?)", Date.now());
+      for (let i = 0; i < WRITE_LIMIT; i++) ctx.storage.sql.exec("INSERT INTO calls (kind, called_at) VALUES ('write', ?)", Date.now());
     });
-    await callTool("add_to_draft", { orderDate: "2026-01-15" }, ben.token);
-    await results(ben, "add_to_draft", ["started", "rate_limited"]);
+    await callTool("update_company_settings", { currency: "USD" }, ben.token);
+    await results(ben, "update_company_settings", ["started", "rate_limited"]);
   });
 
-  it("leaves out what was asked and answered: no email, name, order or token", async () => {
+  it("leaves out what was asked and answered: no email, name, value or token", async () => {
     const all = JSON.stringify((await withOwnerDb((db) => db.query("SELECT * FROM audit_log WHERE org_id = $1", [ana.orgId]))).rows);
     expect(all).toContain("invite_member");
-    expect(all).not.toMatch(/@|Khan|Green Tea|SO-\d|eyJ/);
+    expect(all).not.toMatch(/@|private|USD|eyJ/);
     // And there is no column it could go into.
     const { rows: columns } = await withOwnerDb((db) => db.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'audit_log' ORDER BY ordinal_position"));
     expect(columns.map((c) => c.column_name)).toEqual(["org_id", "id", "at", "actor_type", "actor", "action", "result", "client_id", "request_id"]);
@@ -85,7 +83,7 @@ describe("every tool call", { timeout: 120_000 }, () => {
 
 describe("when a row can't be saved", { timeout: 60_000 }, () => {
   // A request ID the table refuses stands in for a log that is out of reach.
-  const broken = (): TenantContext => ({ orgId: ana.orgId, userId: ana.userId, role: "admin", tier: "shared", placement: { tier: "shared" }, plan: "team", requestId: "x".repeat(101) });
+  const broken = (): TenantContext => ({ orgId: ana.orgId, userId: ana.userId, role: "manager", tier: "shared", placement: { tier: "shared" }, plan: "team", requestId: "x".repeat(101) });
 
   it("a change is not made", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});

@@ -1,5 +1,6 @@
 import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { signUpTestUser } from "./auth";
 import { testToken } from "./rpc";
 
 // Clients speak one of two protocol "eras", and the handler serves both:
@@ -44,10 +45,10 @@ function buildRequest(era: Era, id: number, tool: string, args: object, token: s
 
 // Sends one tools/call through the Worker's own fetch handler, exactly as a
 // remote MCP client would over Streamable HTTP.
-async function callTool(era: Era, id: number, tool: string, args: object): Promise<any> {
+async function callTool(era: Era, id: number, tool: string, args: object, token?: string): Promise<any> {
   const response = await exports.default.fetch(
     "http://example.com/mcp",
-    buildRequest(era, id, tool, args, await testToken()),
+    buildRequest(era, id, tool, args, token ?? (await testToken())),
   );
   expect(response.status).toBe(200);
 
@@ -65,23 +66,23 @@ async function callTool(era: Era, id: number, tool: string, args: object): Promi
 
 describe.each<Era>(["modern", "legacy"])("stateless /mcp handler (%s clients)", (era) => {
   it("keeps 20 concurrent calls apart: each response answers its own request", async () => {
-    const months = Array.from({ length: 20 }, (_, i) => (i % 2 ? 2025 : 2024));
-    const responses = await Promise.all(
-      months.map((year, i) => callTool(era, i + 1, "answer_business_question", { question: "revenue_by_city", year })),
-    );
+    // Two people of two companies, in turn: an answer given to the wrong request shows at once.
+    const people = await Promise.all([signUpTestUser(`Even ${era}`), signUpTestUser(`Odd ${era}`)]);
+    const callers = Array.from({ length: 20 }, (_, i) => people[i % 2]);
+    const responses = await Promise.all(callers.map((who, i) => callTool(era, i + 1, "whoami", {}, who.token)));
     responses.forEach((res, i) => {
       expect(res.id).toBe(i + 1);
-      expect(res.result.structuredContent.year).toBe(months[i]);
+      expect(res.result.structuredContent).toMatchObject({ userId: callers[i].userId, orgId: callers[i].orgId });
     });
   });
 
   it("answers bad input with a recoverable error instead of throwing", async () => {
     const cases: [string, object, string][] = [
-      ["answer_business_question", { question: "SELECT 1" }, "question"],
-      ["answer_business_question", { question: "slow_products", limit: 0 }, "limit must be at least 1"],
-      ["answer_business_question", { question: "revenue_by_city", year: 1999 }, "year must be 2000 or later"],
-      ["compare_designs", { question: "everything" }, "question"],
-      ["describe_schema", { table: "pg_shadow" }, "table"],
+      ["update_company_settings", { currency: "SELECT 1" }, "currency"],
+      ["update_company_settings", { timeZone: "Nowhere/Land" }, "timeZone must be an IANA time zone name"],
+      ["invite_member", { email: "nobody" }, "email must be an email address"],
+      ["upgrade_plan", { plan: "gold" }, "plan must be pro or team"],
+      ["whoami", { user_id: "someone" }, "user_id"],
     ];
     for (const [i, [tool, args, hint]] of cases.entries()) {
       const res = await callTool(era, i + 1, tool, args);

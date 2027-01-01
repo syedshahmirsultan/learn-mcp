@@ -13,8 +13,8 @@ import { BillingNotSetUp } from "./stripe";
  * What the /plans page (src/auth/pages.ts) calls, in a signed-in browser:
  *
  *   GET  /api/billing/plan       the company's plan, for any member
- *   POST /api/billing/checkout   a link to pay for a plan, for an admin
- *   POST /api/billing/portal     a link to manage the payment, for an admin
+ *   POST /api/billing/checkout   a link to pay for a plan, for a manager
+ *   POST /api/billing/portal     a link to manage the payment, for a manager
  *
  * The company is the one chosen in the browser's own session. Membership and
  * role are read again on every call, as for /mcp. The only input is the plan.
@@ -37,8 +37,8 @@ export async function handleBilling(request: Request, env: Pick<Env, "AUTH_DB" |
   try {
     if (route === "GET plan") return json(200, await planForPage(ctx));
 
-    const forbidden = requiresRole(ctx, "admin");
-    if (forbidden) return json(403, { message: "Only an admin of your company can change its plan." });
+    const forbidden = requiresRole(ctx, "manager");
+    if (forbidden) return json(403, { message: "Only a manager of your company can change its plan." });
     const limit = await userState(ctx).takeWriteCall();
     if (!limit.allowed) return json(429, { message: `Too many tries. Wait ${limit.retryAfterSeconds} seconds.` });
 

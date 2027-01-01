@@ -5,9 +5,8 @@ import { bindingOf, CONFIRM_SECONDS } from "../src/confirm/seal";
 import { userState } from "../src/state";
 import { accessTokenFor, signUpTestUser, type TestUser } from "./auth";
 import { withOwnerDb } from "./owner-db";
-import { callConfirmed, callTool, everyTool, rpc } from "./rpc";
-import { setPlan } from "./plans";
-import { seedDemoInto } from "./sales";
+import { callTool, everyTool, rpc } from "./rpc";
+import { giveSample, stockOf } from "./sample";
 
 // Ask before harm (src/confirm): every destructive or irreversible tool asks
 // first, and a confirmation is good for one company, user, tool and set of
@@ -39,44 +38,41 @@ async function asked(who: TestUser, tool: string, args: object): Promise<{ messa
   return { message: params.message, schema: params.requestedSchema, state: result.requestState };
 }
 
-const SETTINGS = { currency: "PKR", fiscalYearStartMonth: 7, salesThreshold: 100 };
+const SETTINGS = { currency: "PKR", timeZone: "Asia/Karachi" };
 const CHANGE = { currency: "USD" };
 const currencyOf = async (who: TestUser) =>
   withOwnerDb(async (db) => (await db.query("SELECT currency FROM company_settings WHERE org_id = $1", [who.orgId])).rows[0].currency as string);
 
-async function join(user: TestUser, admin: TestUser, role: "admin" | "member"): Promise<TestUser> {
+async function join(user: TestUser, manager: TestUser, role: "manager" | "staff"): Promise<TestUser> {
   await env.AUTH_DB.prepare("INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?1, ?2, ?3, ?4, ?5)")
-    .bind(crypto.randomUUID(), admin.orgId, user.userId, role, new Date().toISOString())
+    .bind(crypto.randomUUID(), manager.orgId, user.userId, role, new Date().toISOString())
     .run();
-  return { userId: user.userId, orgId: admin.orgId, token: await accessTokenFor(user.userId, admin.orgId) };
+  return { userId: user.userId, orgId: manager.orgId, token: await accessTokenFor(user.userId, manager.orgId) };
 }
 
-let ana: TestUser; // admin of company A
-let bo: TestUser; // admin of company B
-let cy: TestUser; // another admin of company A
-let anaInB: TestUser; // Ana again, signed in to company B, where she is an admin too
+let ana: TestUser; // manager of company A
+let bo: TestUser; // manager of company B
+let cy: TestUser; // another manager of company A
+let anaInB: TestUser; // Ana again, signed in to company B, where she is a manager too
 
 beforeAll(async () => {
   [ana, bo] = await Promise.all([signUpTestUser("Ana (confirm)"), signUpTestUser("Bo (confirm)")]);
-  cy = await join(await signUpTestUser("Cy (confirm)"), ana, "admin");
-  anaInB = await join(ana, bo, "admin");
-  // On Pro, one report year is a tenth of the month: enough to be asked.
-  await setPlan(ana.orgId, "pro");
-  await seedDemoInto(ana.orgId);
+  cy = await join(await signUpTestUser("Cy (confirm)"), ana, "manager");
+  anaInB = await join(ana, bo, "manager");
 }, 600_000);
 
 const everyone = () => [ana, bo, cy, anaInB];
 beforeEach(async () => {
   for (const who of everyone()) {
     // These tests are about confirmations, not about the write limit.
-    await runInDurableObject(userState(who), (_instance, ctx) => void ctx.storage.sql.exec("DELETE FROM write_calls"));
+    await runInDurableObject(userState(who), (_instance, ctx) => void ctx.storage.sql.exec("DELETE FROM calls"));
   }
   // The same settings in both companies, so that both would be shown the same message.
   await withOwnerDb(async (db) => {
     for (const { orgId, userId } of [ana, bo]) {
       await db.query(
-        `INSERT INTO company_settings (org_id, currency, fiscal_year_start_month, sales_threshold, updated_by) VALUES ($1, 'PKR', 7, 100, $2)
-         ON CONFLICT (org_id) DO UPDATE SET currency = 'PKR', fiscal_year_start_month = 7, sales_threshold = 100, monthly_target = NULL`,
+        `INSERT INTO company_settings (org_id, currency, time_zone, updated_by) VALUES ($1, 'PKR', 'Asia/Karachi', $2)
+         ON CONFLICT (org_id) DO UPDATE SET currency = 'PKR', time_zone = 'Asia/Karachi'`,
         [orgId, userId],
       );
     }
@@ -213,8 +209,7 @@ describe.each(["form", "token"] as const)("refuses, with nothing changed (%s)", 
   });
 
   it("another tool", async () => {
-    const order = { customerEmail: "ayesha@khanstationers.pk", items: [{ product: "Green Tea (100 bags)", quantity: 1 }] };
-    await expectRefused(await confirm(ana, await ask(ana), order, "create_order", "record"), NOT_VALID);
+    await expectRefused(await confirm(ana, await ask(ana), { email: "other.tool@example.com" }, "invite_member", "other.tool@example.com"), NOT_VALID);
   });
 
   it("the other way's state: a form's can't be used to skip the form", async () => {
@@ -226,25 +221,26 @@ describe.each(["form", "token"] as const)("refuses, with nothing changed (%s)", 
     const state = await ask(cy);
     const setRole = (role: string) =>
       env.AUTH_DB.prepare("UPDATE member SET role = ?1 WHERE userId = ?2 AND organizationId = ?3").bind(role, cy.userId, cy.orgId).run();
-    await setRole("member");
+    await setRole("staff");
     try {
       await expectRefused(await confirm(cy, state), /^403 Forbidden/);
     } finally {
-      await setRole("admin");
+      await setRole("manager");
     }
   });
 
   it("a second use, even at the same moment", async () => {
-    const order = { customerEmail: "ayesha@khanstationers.pk", items: [{ product: "Green Tea (100 bags)", quantity: 1 }] };
+    // An invitation for somebody new: after the first use the question would be
+    // the same, so only the used-up confirmation can stop the second.
+    const email = `twice-${way}@example.com`;
+    const args = { email };
     const state =
-      way === "form" ? (await asked(ana, "create_order", order)).state : (await callTool("create_order", order, ana.token)).result.structuredContent.confirmation_token;
-    const count = () =>
-      withOwnerDb(async (db) => (await db.query("SELECT count(*)::int AS n FROM orders WHERE org_id = $1", [ana.orgId])).rows[0].n as number);
-    const before = await count();
-    const both = await Promise.all([1, 2].map(() => confirm(ana, state, order, "create_order", "record")));
+      way === "form" ? (await asked(ana, "invite_member", args)).state : (await callTool("invite_member", args, ana.token)).result.structuredContent.confirmation_token;
+    const both = await Promise.all([1, 2].map(() => confirm(ana, state, args, "invite_member", email)));
     expect(both.filter((r) => !r.result.isError)).toHaveLength(1);
     expect(textOf(both.find((r) => r.result.isError))).toContain("already used");
-    expect(await count()).toBe(before + 1);
+    const saved = await env.AUTH_DB.prepare("SELECT count(*) AS n FROM invitation WHERE organizationId = ?1 AND email = ?2").bind(ana.orgId, email).first<{ n: number }>();
+    expect(saved!.n).toBe(1);
   });
 });
 
@@ -264,45 +260,23 @@ describe("a client without forms", () => {
 });
 
 describe("every destructive or irreversible tool", () => {
-  const ORDER = { customerEmail: "ayesha@khanstationers.pk", items: [{ product: "Green Tea (100 bags)", quantity: 2 }] };
-  const POLICY = { document_id: "confirm-me", title: "Confirm me", text: "1. The old rule." };
-  const PLAYBOOK = { salesTargets: ["Sell more tea"], productTerms: [], signOffSteps: [] };
   let cyEmail: string;
-  let reportId: string;
 
   /** [arguments, the word to type, what the message must say]. A new tool with a confirmation fails below until it is here. */
   const cases = (): Record<string, [object, string, RegExp]> => ({
-    add_policy_document: [{ ...POLICY, text: "1. The new rule.\n2. And another." }, "confirm-me", /version 1 with 1 rule, by "Confirm me" with 2 rules[\s\S]*deleted/],
-    approve_report: [{ report_id: reportId }, "approve", /2025 sales report, started by you[\s\S]*can't be unpublished/],
-    bulk_import_orders: [
-      { csv: "order_date,customer_email,product,quantity,unit_price\n2025-11-03,ayesha@khanstationers.pk,Green Tea (100 bags),1,5\n2025-12-01,ayesha@khanstationers.pk,Green Tea (100 bags),1," },
-      "import",
-      /Import 2 rows[\s\S]*2025-11-03 to 2025-12-01[\s\S]*1 row sets the price[\s\S]*uses 2 imported rows, less than 1% of your company's 5,000/,
-    ],
-    clear_draft: [{}, "clear", /can't be brought back[\s\S]*3 x Green Tea/],
-    create_order: [ORDER, "record", /new order for Ayesha Khan \(ayesha@khanstationers\.pk\)[\s\S]*2 x Green Tea[\s\S]*Total: [\d,]+[\s\S]*No tool can/],
-    invite_member: [{ email: "new.admin@example.com", role: "admin" }, "new.admin@example.com", /as an ADMIN[\s\S]*remove members, including you/],
-    remove_member: [{ email: cyEmail }, cyEmail, /\(admin\) from your company[\s\S]*lose access at once/],
-    generate_sales_report: [{ year: 2025 }, "report", /sales report for 2025[\s\S]*uses 1 report year, 10% of your company's 10 a month on the Pro plan. 9 will be left/],
-    start_sales_report: [{ year: 2025 }, "report", /sales report for 2025[\s\S]*uses 1 report year, 10%/],
-    submit_draft: [{}, "submit", /draft as a real order for Ayesha Khan[\s\S]*3 x Green Tea/],
-    update_company_playbook: [{ ...PLAYBOOK, salesTargets: ["Sell more paper"] }, "replace", /Removed:\n- Sell more tea\nAdded:\n- Sell more paper/],
+    invite_member: [{ email: "new.manager@example.com", role: "manager" }, "new.manager@example.com", /as a MANAGER[\s\S]*remove them, including you/],
+    remove_member: [{ email: cyEmail }, cyEmail, /\(manager\) from your company[\s\S]*lose access at once/],
     update_company_settings: [CHANGE, "change", /PKR becomes USD/],
+    place_purchase_order: [{ order_number: "PO-1003" }, "PO-1003", /can't be edited afterwards[\s\S]*Noor Distributors[\s\S]*Ironing spray[\s\S]*Total: 9,480\.00 PKR/], // 12 x 410 + 48 x 95
+    cancel_purchase_order: [{ order_number: "PO-1002" }, "PO-1002", /can't be opened again, and what has come already stays/],
+    save_products: [{ products: [{ name: "Shampoo", size: "200 ml", reorder_point: 1 }] }, "change", /Shampoo, 200 ml: reorder point 10 becomes 1$/],
+    save_supplier: [{ name: "Noor Distributors", phone: "000-9" }, "change", /phone: 000-1000001 becomes 000-9$/],
   });
 
   beforeAll(async () => {
+    await giveSample(ana, "grocery");
     cyEmail = (await env.AUTH_DB.prepare('SELECT email FROM "user" WHERE id = ?1').bind(cy.userId).first<{ email: string }>())!.email;
-    reportId = crypto.randomUUID();
-    await withOwnerDb((db) =>
-      db.query("INSERT INTO sales_reports (org_id, report_id, started_by, year, status, report) VALUES ($1, $2, $3, 2025, 'awaiting_approval', '{}')", [ana.orgId, reportId, ana.userId]),
-    );
-    // A first document or playbook overwrites nothing, but everyone's assistant reads it, so both ask.
-    expect((await asked(ana, "add_policy_document", POLICY)).message).toMatch(/Add the policy document "Confirm me"[\s\S]*1 rule/);
-    expect((await asked(ana, "update_company_playbook", PLAYBOOK)).message).toMatch(/first sales playbook[\s\S]*Added:\n- Sell more tea/);
-    expect((await callConfirmed("add_policy_document", POLICY, ana.token)).result.structuredContent.status).toBe("created");
-    expect((await callConfirmed("update_company_playbook", PLAYBOOK, ana.token)).result.isError).toBeFalsy();
-    await callTool("add_to_draft", { customerEmail: ORDER.customerEmail, items: [{ product: "Green Tea (100 bags)", quantity: 3 }] }, ana.token);
-  }, 300_000);
+  }, 120_000);
 
   it("is on this list, and every tool marked destructive has a confirmation", async () => {
     const { tools } = (await everyTool(ana.token));
@@ -313,48 +287,32 @@ describe("every destructive or irreversible tool", () => {
 
   it("says what will happen and which word to type, in both ways, and changes nothing", async () => {
     const snapshot = async () => ({
-      db: await withOwnerDb(async (db) => {
-        const counts: unknown[] = [];
-        for (const table of ["orders", "imports", "policy_passages", "sales_reports", "company_playbook", "company_settings"]) {
-          counts.push((await db.query(`SELECT count(*)::int AS n FROM ${table} WHERE org_id = $1`, [ana.orgId])).rows[0].n);
-        }
-        counts.push((await db.query("SELECT sales_targets FROM company_playbook WHERE org_id = $1", [ana.orgId])).rows);
-        counts.push((await db.query("SELECT status FROM sales_reports WHERE report_id = $1", [reportId])).rows);
-        return counts;
-      }),
+      settings: (await withOwnerDb((db) => db.query("SELECT * FROM company_settings WHERE org_id = $1", [ana.orgId]))).rows,
       members: (await env.AUTH_DB.prepare("SELECT userId FROM member WHERE organizationId = ?1 ORDER BY userId").bind(ana.orgId).all()).results,
       invitations: (await env.AUTH_DB.prepare("SELECT count(*) AS n FROM invitation WHERE organizationId = ?1").bind(ana.orgId).first()),
-      draft: await userState(ana).getDraft(),
+      stock: await stockOf(ana.orgId),
     });
     const before = await snapshot();
     for (const [tool, [args, word, says]] of Object.entries(cases())) {
       // Two calls for each tool would pass the write limit.
-      await runInDurableObject(userState(ana), (_instance, ctx) => void ctx.storage.sql.exec("DELETE FROM write_calls"));
+      await runInDurableObject(userState(ana), (_instance, ctx) => void ctx.storage.sql.exec("DELETE FROM calls"));
       const { message, schema } = await asked(ana, tool, args);
       expect(message, tool).toMatch(says);
       expect(Object.keys(schema.properties), tool).toEqual(["typed"]);
       expect(schema.properties.typed.title, tool).toBe(`Type ${word} to confirm`);
 
       const { result } = await callTool(tool, args, ana.token);
-      // The order form calls create_order, and ChatGPT gives a widget an error as an exception.
-      if (tool === "create_order") expect(result.isError, tool).toBeFalsy();
-      else expect(result.isError, tool).toBe(true);
+      // The order card must be able to read the question, and some apps give a screen no errors.
+      expect(Boolean(result.isError), tool).toBe(!/_purchase_order$/.test(tool));
+      expect(result.structuredContent.confirmation_required, tool).toBe(true);
       expect(result.structuredContent, tool).toMatchObject({ confirmation_required: true, word, summary: message });
     }
     expect(await snapshot()).toEqual(before);
-    // Over twenty calls, each with its own connections to Neon.
-  }, 300_000);
+  });
 
-  it("asks for a member's invitation too, but not when nothing would change", async () => {
-    expect((await asked(ana, "invite_member", { email: "plain.member@example.com" })).message).toContain("A member can read all its sales");
+  it("asks for a staff invitation too, but not when nothing would change", async () => {
+    expect((await asked(ana, "invite_member", { email: "plain.staff@example.com" })).message).toContain("Staff can see all its stock");
     expect((await formCall(ana, "update_company_settings", SETTINGS)).result.structuredContent.settings.currency).toBe("PKR");
   });
 
-  it("a draft that changed after the question is asked about again, not submitted", async () => {
-    const { state } = await asked(ana, "submit_draft", {});
-    await callTool("add_to_draft", { items: [{ product: "Green Tea (100 bags)", quantity: 500 }] }, ana.token);
-    const again = await formCall(ana, "submit_draft", {}, typed("submit"), state);
-    expect(again.result.inputRequests.confirm.params.message).toMatch(/has changed since[\s\S]*503 x Green Tea/);
-    expect((await userState(ana).getDraft())?.items).toEqual([{ product: "Green Tea (100 bags)", quantity: 503 }]);
-  });
 });

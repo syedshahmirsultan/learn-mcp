@@ -12,17 +12,11 @@ import { callLimitProblem } from "./call-limit";
 import { WEBHOOK_PATH } from "./billing/plans";
 import { handleBilling } from "./billing/routes";
 import { handleStripeWebhook } from "./billing/webhook";
-import { eventHeaderProblem } from "./events";
-import { consumeDeadEvents, consumeEvents } from "./events/consumer";
-import { consumeDeadOrderImports, consumeOrderImports } from "./imports/consumer";
 
 // The runtime creates Durable Objects from the Worker's entry module, so the
-// class must be exported here (cloudflare.config.ts, exports).
+// classes must be exported here (cloudflare.config.ts, exports).
 export { UserState } from "./state/user-state";
-export { CompanyEvents } from "./state/company-events";
 export { CompanyUsage } from "./state/company-usage";
-// The same for the Workflow class (cloudflare.config.ts, exports).
-export { SalesReportWorkflow } from "./reports/workflow";
 
 /**
  * Created ONCE, when the Worker starts. We pass a factory, not a server:
@@ -87,8 +81,6 @@ function getProtectedMcp(env: Env) {
       if (limitProblem) return limitProblem;
       const scopeProblem = await methodScopeProblem(request, authInfo);
       if (scopeProblem) return scopeProblem;
-      const headerProblem = await eventHeaderProblem(request);
-      if (headerProblem) return headerProblem;
       return mcpHandler.fetch(withoutCredentials(request), { authInfo });
     },
     // challengeScopes: a client with no token yet is told to ask for this first.
@@ -130,16 +122,5 @@ export default {
     if (pathname === "/mcp") return getProtectedMcp(env)(request);
 
     return new Response("Not Found", { status: 404 });
-  },
-
-  // Cloudflare calls this with a batch of messages from one of the four queues
-  // in cloudflare.config.ts (triggers). There is no request and no token here:
-  // each consumer checks who its messages are for.
-  async queue(batch: MessageBatch, env: Env): Promise<void> {
-    if (batch.queue.endsWith("-order-imports")) await consumeOrderImports(batch, env.AUTH_DB, env.EVENT_DELIVERIES);
-    else if (batch.queue.endsWith("-order-imports-dlq")) await consumeDeadOrderImports(batch);
-    else if (batch.queue.endsWith("-events")) await consumeEvents(batch, env.AUTH_DB, env.EVENT_DELIVERIES);
-    else if (batch.queue.endsWith("-events-dlq")) await consumeDeadEvents(batch);
-    else throw new Error(`No consumer for the queue ${batch.queue}`);
   },
 } satisfies ExportedHandler<Env>;

@@ -6,13 +6,13 @@ import { describeError } from "./redact";
 import type { TenantContext } from "./tenant";
 
 /**
- * The limit on ALL of a user's calls: reading tools, events/poll, tasks/get,
+ * The limit on ALL of a user's calls: reading tools,
  * resources, lists, everything. Each one opens database connections that all
  * companies share, so a looping model or a script has to be stopped too.
  *
  * It is checked at the door (src/index.ts), not in each tool, so no method can
- * be forgotten. Calls that change data, and searches that use the AI model,
- * have a smaller limit of their own on top (src/tools/errors.ts).
+ * be forgotten. Calls that change data have a smaller limit
+ * of their own on top (src/tools/errors.ts).
  *
  * Returns the refusal, or null when the request may go on. If the count can't
  * be checked, the request is refused: a limit that disappears when something
@@ -39,7 +39,7 @@ export async function callLimitProblem(request: Request, ctx: TenantContext): Pr
   const id = calls.length === 1 ? calls[0].id : null;
   let wait: number;
   try {
-    const limit = await userState(ctx).takeCalls("any", calls.length);
+    const limit = await userState(ctx).takeCalls(calls.length);
     if (limit.allowed) return null;
     wait = limit.retryAfterSeconds;
   } catch (err) {

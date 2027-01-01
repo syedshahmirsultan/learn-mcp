@@ -15,7 +15,7 @@ export class BillingNotSetUp extends Error {
 /** A client for one request. None is kept: a Worker shares nothing between requests. */
 export function stripeClient(): Stripe {
   const key = env.STRIPE_SECRET_KEY;
-  // rk_ is a restricted key, which can do only what it was given (SECURITY.md, section 8).
+  // rk_ is a restricted key, which can do only what it was given (SECURITY.md, section 7).
   if (!/^(sk|rk)_test_\w+$/.test(key ?? "")) throw new BillingNotSetUp("The Stripe key is missing or isn't a test key");
   return new Stripe(key, {
     httpClient: Stripe.createFetchHttpClient(),

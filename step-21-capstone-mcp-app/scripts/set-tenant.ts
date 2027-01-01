@@ -7,7 +7,7 @@
  * (db:set-tenant, without :step-21, does the same on your dev branch.)
  *
  * It only changes where the company's queries are routed. It does NOT copy
- * data, so it refuses to move a company that already has sales rows in the
+ * data, so it refuses to move a company that already has rows in the
  * database it would leave: a real move needs an export, an import and a
  * check, done one company at a time (book lesson 19.11).
  */
@@ -57,9 +57,9 @@ if (from.binding !== target.binding) {
     console.error(`No owner URL for ${from.binding}; can't check it holds no data for this company.`);
     process.exit(1);
   }
-  const { rows } = await query(fromUrl, (c) => c.query<{ n: number }>("SELECT count(*)::int AS n FROM orders WHERE org_id = $1", [orgId]));
-  if (rows[0].n > 0) {
-    console.error(`Refused: the company has ${rows[0].n} orders in ${from.binding}. Moving data is not part of this script.`);
+  const held = await query(fromUrl, (c) => tablesWithRowsOf(c, orgId));
+  if (held.length) {
+    console.error(`Refused: the company has rows in ${from.binding} (${held.join(", ")}). Moving data is not part of this script.`);
     process.exit(1);
   }
 }
@@ -72,6 +72,26 @@ await query(sharedUrl, (c) =>
   ),
 );
 console.log(`Company ${orgId} now uses ${target.binding} (${values.dedicated ? "dedicated" : "shared"} tier).`);
+
+/**
+ * The tables where this company has rows. Every table with an org_id is looked
+ * at, so a new one can't be forgotten. Not the catalog's own, which are kept in
+ * the shared database for every company (src/db/tenant.ts, forCatalog).
+ */
+async function tablesWithRowsOf(c: pg.Client, org: string): Promise<string[]> {
+  const catalog = ["tenants", "company_plans", "checkout_sessions", "stripe_events"];
+  const { rows } = await c.query<{ name: string }>(
+    `SELECT table_name AS name FROM information_schema.columns
+      WHERE table_schema = 'public' AND column_name = 'org_id' AND table_name <> ALL($1) ORDER BY 1`,
+    [catalog],
+  );
+  const held: string[] = [];
+  for (const { name } of rows) {
+    const found = await c.query(`SELECT 1 FROM ${c.escapeIdentifier(name)} WHERE org_id = $1 LIMIT 1`, [org]);
+    if (found.rowCount) held.push(name);
+  }
+  return held;
+}
 
 async function query<T>(url: string, fn: (c: pg.Client) => Promise<T>): Promise<T> {
   const client = new pg.Client({ connectionString: url });

@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { getAuth } from "../auth";
-import type { CompanyRole } from "../auth/create-auth";
+import { asCompanyRole, type CompanyRole } from "../auth/roles";
 import type { TenantContext } from "../tenant";
 
 /**
@@ -12,7 +12,7 @@ import type { TenantContext } from "../tenant";
  * endpoints; they write the same rows through the adapter, which keeps
  * Better Auth's own field names and id generation, and they do the checks
  * the endpoints would do themselves:
- *   - the caller is an admin (the TOOL checks ctx.role first, read from D1 on
+ *   - the caller is a manager (the TOOL checks ctx.role first, read from D1 on
  *     this request),
  *   - every row is for ctx.orgId, from the verified token, never from input.
  *
@@ -26,31 +26,6 @@ import type { TenantContext } from "../tenant";
 /** How long an invitation stays open. */
 const INVITATION_DAYS = 7;
 
-export interface MyCompany {
-  orgId: string;
-  name: string;
-  role: CompanyRole;
-  current: boolean;
-}
-
-/** Every company the caller belongs to, marking the one this connection is for. */
-export async function listMyCompanies(ctx: TenantContext): Promise<MyCompany[]> {
-  const { results } = await env.AUTH_DB.prepare(
-    `SELECT o.id AS orgId, o.name AS name, m.role AS role
-       FROM member m JOIN organization o ON o.id = m.organizationId
-      WHERE m.userId = ?1
-      ORDER BY o.name`,
-  )
-    .bind(ctx.userId)
-    .all<{ orgId: string; name: string; role: string }>();
-  return results.map((r) => ({
-    orgId: r.orgId,
-    name: r.name,
-    role: r.role === "admin" ? "admin" : "member",
-    current: r.orgId === ctx.orgId,
-  }));
-}
-
 export class MemberError extends Error {}
 
 export interface Invitation {
@@ -62,7 +37,7 @@ export interface Invitation {
   alreadyPending: boolean;
 }
 
-/** Records a pending invitation to the caller's company. Admin-only: the tool checks the role. */
+/** Records a pending invitation to the caller's company. Managers only: the tool checks the role. */
 export async function inviteMember(ctx: TenantContext, email: string, role: CompanyRole): Promise<Invitation> {
   const { adapter } = await getAuth().$context;
   const normalized = email.trim().toLowerCase();
@@ -97,7 +72,7 @@ export async function inviteMember(ctx: TenantContext, email: string, role: Comp
     return {
       invitationId: open.id,
       email: normalized,
-      role: open.role === "admin" ? "admin" : "member",
+      role: asCompanyRole(open.role),
       expiresAt: new Date(open.expiresAt).toISOString(),
       acceptUrl: acceptUrl(open.id),
       alreadyPending: true,
@@ -136,7 +111,7 @@ export async function findMember(ctx: TenantContext, email: string): Promise<{ m
   const user = await adapter.findOne<{ id: string }>({ model: "user", where: [{ field: "email", value: normalized }] });
   if (!user) throw notMember;
   if (user.id === ctx.userId) {
-    throw new MemberError("You can't remove yourself. Ask another admin of this company to remove you.");
+    throw new MemberError("You can't remove yourself. Ask another manager of this company to remove you.");
   }
   const member = await adapter.findOne<{ id: string; role: string }>({
     model: "member",
@@ -146,11 +121,11 @@ export async function findMember(ctx: TenantContext, email: string): Promise<{ m
     ],
   });
   if (!member) throw notMember;
-  return { memberId: member.id, userId: user.id, email: normalized, role: member.role === "admin" ? "admin" : "member" };
+  return { memberId: member.id, userId: user.id, email: normalized, role: asCompanyRole(member.role) };
 }
 
 /**
- * Removes a member from the caller's company. Admin-only: the tool checks the
+ * Removes a member from the caller's company. Managers only: the tool checks the
  * role. The removed person loses access on their NEXT call, because every
  * request re-reads membership from D1 (src/tenant/resolve.ts). Their saved
  * consents and refresh tokens for this company are also revoked, so their
@@ -170,4 +145,20 @@ export async function removeMember(ctx: TenantContext, email: string): Promise<{
   await adapter.updateMany({ model: "oauthRefreshToken", where: forThisCompany, update: { revoked: new Date() } });
 
   return { email: member.email, role: member.role };
+}
+
+/**
+ * The names behind user IDs, for "who did this?". Only people who are in the
+ * caller's company NOW: an ID of anybody else gets no name.
+ */
+export async function namesOf(ctx: Pick<TenantContext, "orgId">, userIds: string[]): Promise<Map<string, string>> {
+  const ids = [...new Set(userIds)];
+  if (ids.length === 0) return new Map();
+  const { results } = await env.AUTH_DB.prepare(
+    `SELECT u.id, u.name FROM member m JOIN "user" u ON u.id = m.userId
+      WHERE m.organizationId = ?1 AND u.id IN (SELECT value FROM json_each(?2))`,
+  )
+    .bind(ctx.orgId, JSON.stringify(ids))
+    .all<{ id: string; name: string }>();
+  return new Map(results.map((r) => [r.id, r.name]));
 }

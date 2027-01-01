@@ -13,8 +13,11 @@ const state = { ...nothingYet };
 /** The widget's calls to the server's tools, and its quiet notes to the model. */
 export const callServerTool = vi.fn();
 export const updateModelContext = vi.fn();
+/** The widget's messages in the chat, in the user's name. */
+export const sendMessage = vi.fn();
+export const getHostCapabilities = vi.fn();
 // One object for the whole file, as in a real host: a new one on each render would restart effects.
-const app = { callServerTool, updateModelContext };
+const app = { callServerTool, updateModelContext, sendMessage, getHostCapabilities };
 
 export const fakeUseWidget = { useWidget: () => ({ app, ...state }) };
 
@@ -23,11 +26,13 @@ export function hostSends(sent: Partial<typeof nothingYet>): void {
   Object.assign(state, nothingYet, sent);
 }
 
-/** Before each test: nothing sent, no calls, and every note to the model accepted. */
+/** Before each test: nothing sent, no calls, and every note and message accepted. */
 export function resetHost(): void {
   hostSends({});
   callServerTool.mockReset();
   updateModelContext.mockReset().mockResolvedValue({});
+  sendMessage.mockReset().mockResolvedValue({});
+  getHostCapabilities.mockReset().mockReturnValue({ message: {} });
 }
 
 /** A successful tool result, as the host hands it to the widget. */

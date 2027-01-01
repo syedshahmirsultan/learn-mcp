@@ -1,43 +1,35 @@
 import { env } from "cloudflare:workers";
 import type { McpServer } from "@modelcontextprotocol/server";
-import { forCatalog } from "../db/tenant";
 import { noteError } from "../observe/current-call";
 import { describeError } from "../redact";
 import { companyUsage } from "../state";
 import type { UsageKind } from "../state/company-usage";
 import type { TenantContext } from "../tenant";
 import { toolError } from "../tools/errors";
-import { isLower, PLANS, PLANS_PAGE, type PlanName } from "./plans";
-import { readPlan } from "./store";
+import { PLANS, PLANS_PAGE } from "./plans";
 
 /**
- * THE PLAN CHECK (plan.md, sections 3 and 4).
+ * THE PLAN CHECK.
  *
  * The plan is in Neon and is read again on every request (ctx.plan). The count
  * is in the company's own Durable Object (src/state/company-usage.ts). Neither
  * is ever kept in the Worker's memory.
  */
 
-/** Our own page where an admin chooses a plan, signed in, in their browser. */
+/** Our own page where a manager chooses a plan, signed in, in their browser. */
 export const plansUrl = (): string => new URL(PLANS_PAGE, env.BETTER_AUTH_URL).href;
-
-/** An action that uses this share of a month's limit, or more, is confirmed first. */
-export const LARGE_SHARE = 0.1;
 
 /**
  * Tools that never use up a call. A company over its limit must still be able
- * to see its plan, change it, and remove somebody. And the two status tools are
- * called again and again by their widgets.
+ * to see its plan, change it, and remove somebody.
  */
-export const NOT_COUNTED: ReadonlySet<string> = new Set(["get_my_plan", "upgrade_plan", "get_report_status", "get_import_status", "remove_member"]);
+export const NOT_COUNTED: ReadonlySet<string> = new Set(["get_my_plan", "upgrade_plan", "remove_member"]);
 
 const WHAT: Record<UsageKind, { one: string; many: string }> = {
   toolCalls: { one: "tool call", many: "tool calls" },
-  reportYears: { one: "report year", many: "report years" },
-  importedRows: { one: "imported row", many: "imported rows" },
 };
 const number = new Intl.NumberFormat("en-US");
-/** "1 report year", "2,000 tool calls". */
+/** "1 tool call", "2,000 tool calls". */
 export const amountOf = (kind: UsageKind, n: number): string => `${number.format(n)} ${n === 1 ? WHAT[kind].one : WHAT[kind].many}`;
 
 type Caller = Pick<TenantContext, "orgId" | "role" | "plan">;
@@ -65,59 +57,14 @@ function limitReached({ plan, role }: Caller, kind: UsageKind, amount: number, u
   const then =
     plan === "team"
       ? "This is the largest plan."
-      : `${role === "admin" ? "The user can" : "An admin of the company can"} choose a bigger plan at ${plansUrl()} (give the user this link, it opens in their browser).`;
+      : `${role === "manager" ? "The user can" : "A manager of the company can"} choose a bigger plan at ${plansUrl()} (give the user this link, it opens in their browser).`;
   return `Plan limit reached: ${what} Nothing was done, and trying again won't help. The limit resets on ${dayName(resetsOn(month))} (UTC). ${then}`;
 }
 
 /** Counts what is about to be done. Null when the plan allows it, otherwise the message to return. */
-export async function takeUsage(ctx: Caller, kind: UsageKind, amount = 1, id?: string): Promise<string | null> {
-  const { allowed, used, month } = await companyUsage(ctx).take({ kind, amount, limit: PLANS[ctx.plan][kind], id });
+export async function takeUsage(ctx: Caller, kind: UsageKind, amount = 1): Promise<string | null> {
+  const { allowed, used, month } = await companyUsage(ctx).take({ kind, amount, limit: PLANS[ctx.plan][kind] });
   return allowed ? null : limitReached(ctx, kind, amount, used, month);
-}
-
-/**
- * Takes back what was counted for work that didn't run after all. Best effort:
- * if it fails, the company is short by that much until the month ends.
- */
-export async function giveBack(ctx: Pick<TenantContext, "orgId">, id: string): Promise<void> {
-  await companyUsage(ctx)
-    .giveBack(id)
-    .catch((err) => console.error("usage not given back", { orgId: ctx.orgId, id, error: describeError(err) }));
-}
-
-/** Thrown to undo the record of a report or import that the plan doesn't allow. */
-export class PlanLimitError extends Error {}
-
-/**
- * Looks ahead, before asking the user anything: would this fit, and how much of
- * the month would it use? It counts nothing. takeUsage decides, right before
- * the work starts, because a colleague may use the rest in between.
- */
-export async function lookAhead(ctx: Caller, kind: UsageKind, amount: number): Promise<{ refusal: string } | { refusal: null; large: boolean; line: string }> {
-  const usage = await companyUsage(ctx).read();
-  const { name, [kind]: limit } = PLANS[ctx.plan];
-  const used = usage[kind];
-  if (used + amount > limit) return { refusal: limitReached(ctx, kind, amount, used, usage.month) };
-  const share = Math.round((100 * amount) / limit);
-  return {
-    refusal: null,
-    large: amount / limit >= LARGE_SHARE,
-    line: `This uses ${amountOf(kind, amount)}, ${share < 1 ? "less than 1" : share}% of your company's ${number.format(limit)} a month on the ${name} plan. ${number.format(limit - used - amount)} will be left until ${dayName(resetsOn(usage.month))}.`,
-  };
-}
-
-/**
- * For work that runs later: why it must stop, or null. A report or an import
- * remembers the plan it was started on. If the company has a smaller one by now,
- * because it cancelled or stopped paying, the work isn't finished on a plan
- * that nobody pays for.
- */
-export async function planDropped(orgId: string, startedOn: PlanName | undefined, what: "report" | "import"): Promise<string | null> {
-  // Free is the smallest plan, so there is nothing to read. Only a message from before plans existed names none.
-  if (startedOn === undefined || startedOn === "free") return null;
-  const { plan } = await forCatalog({ orgId }, (db) => readPlan(db, orgId), { readOnly: true });
-  if (!isLower(plan, startedOn)) return null;
-  return `The company's plan changed from ${PLANS[startedOn].name} to ${PLANS[plan].name} before this ${what} was finished, so it was stopped.`;
 }
 
 type Handler = (...args: unknown[]) => Promise<unknown>;
@@ -145,7 +92,7 @@ export function countToolCalls(server: McpServer, ctx: TenantContext): void {
       } catch (err) {
         noteError(err);
         console.error("plan usage unavailable", { orgId: ctx.orgId, requestId: ctx.requestId, tool: name, error: describeError(err) });
-        return toolError(`${name} could not start just now, because the company's plan couldn't be checked. Nothing was done. Wait a moment and try once more; if it fails again, tell the user the sales service is unavailable.`);
+        return toolError(`${name} could not start just now, because the company's plan couldn't be checked. Nothing was done. Wait a moment and try once more; if it fails again, tell the user that Stockroom is unavailable.`);
       }
       return refusal ? toolError(refusal) : handler(...args);
     });

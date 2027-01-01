@@ -21,7 +21,7 @@ describe("every part", () => {
     Chart: chart,
     Table: (more?: object) => table([{ name: "Tea", total: 5 }], more),
     Form: (more: object = {}) => <Form title="New order" submitLabel="Create" ready saving={false} onSubmit={() => {}} {...more}><input /></Form>,
-    Report: (more: object = {}) => <Report title="Sales report" {...more}>done</Report>,
+    Report: (more: object = {}) => <Report title="Stock report" {...more}>done</Report>,
   };
   it.each(Object.entries(parts))("%s shows one message instead of its content: an error first, then loading, then empty", (_name, part) => {
     const full = render(part()).container.textContent;
@@ -103,7 +103,7 @@ describe("KpiCard", () => {
 describe("Chart and Table", () => {
   it("say so when there is nothing, and keep two equal names apart", () => {
     render(chart({ bars: [] }));
-    expect(text()).toContain("No sales in this date range.");
+    expect(text()).toContain("Nothing to show for these dates.");
     cleanup();
     render(chart({ bars: [{ label: "Ali", value: 2, detail: "" }, { label: "Ali", value: 1, detail: "" }] }));
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
