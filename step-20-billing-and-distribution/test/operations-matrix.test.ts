@@ -35,11 +35,15 @@ const newRow: Record<OperationsTable, (org: TestUser) => [sql: string, params: u
     "INSERT INTO event_outbox (org_id, seq, name, dedupe_key, data, user_id, request_id) VALUES ($1, $2, 'order.created', $3, '{}', $4, 'test')",
     [o.orgId, ++unique, `key-${unique}`, o.userId],
   ],
+  company_plans: (o) => ["INSERT INTO company_plans (org_id) VALUES ($1)", [o.orgId]],
+  checkout_sessions: (o) => ["INSERT INTO checkout_sessions (session_id, org_id, user_id, plan) VALUES ($1, $2, $3, 'pro')", [`cs_test_${++unique}`, o.orgId, o.userId]],
+  stripe_events: (o) => ["INSERT INTO stripe_events (event_id, org_id, type) VALUES ($1, $2, 'test')", [`evt_${++unique}`, o.orgId]],
   audit_log: (o) => ["INSERT INTO audit_log (org_id, actor_type, actor, action, result, request_id) VALUES ($1, 'user', $2, 'test', 'ok', 'test')", [o.orgId, o.userId]],
 };
 
 beforeAll(async () => {
-  [a, b] = await Promise.all([signUpTestUser("Operations A"), signUpTestUser("Operations B")]);
+  // On Free, so neither has a row in company_plans yet: newRow adds one.
+  [a, b] = await Promise.all([signUpTestUser("Operations A", "free"), signUpTestUser("Operations B", "free")]);
   await withOwnerDb(async (db) => {
     for (const org of [a, b]) {
       for (const table of OPERATIONS_TABLES) {
@@ -61,10 +65,10 @@ async function asCompanyA(fn: (db: Client) => Promise<void>): Promise<void> {
   });
 }
 
-/** The server may only add to the audit log: it can't read it, not even its own rows. */
-const READABLE = OPERATIONS_TABLES.filter((t) => t !== "audit_log");
-/** Tables the server may add rows to. Only the owner role adds a company to `tenants`. */
-const WRITABLE = OPERATIONS_TABLES.filter((t) => t !== "tenants");
+/** The server may only add to the audit log: it can't read it, not even its own rows. Stripe's events are the webhook's. */
+const READABLE = OPERATIONS_TABLES.filter((t) => t !== "audit_log" && t !== "stripe_events");
+/** Tables the server may add rows to. Only the owner role adds a company to `tenants`, and only the webhook changes a plan (test/billing-webhook.test.ts). */
+const WRITABLE = OPERATIONS_TABLES.filter((t) => !["tenants", "company_plans", "stripe_events"].includes(t));
 
 describe("operations matrix: every other company table, as company A", () => {
   it("every company table in the database is on one of the two lists", async () => {

@@ -1,4 +1,5 @@
 import type { CompanyRole } from "../auth/create-auth";
+import type { PlanName } from "../billing/plans";
 
 /**
  * The tenant context: who is calling and for which company, resolved ONCE per
@@ -16,6 +17,8 @@ import type { CompanyRole } from "../auth/create-auth";
  *              "dedicated" (the company's own Neon database). See TENANCY.md.
  * - placement: the tier plus, for a dedicated company, its database binding.
  *              Only the tenant router reads it.
+ * - plan:      what the company pays for (step 20), read from Neon on THIS
+ *              request, so a payment or a cancellation counts on the next call.
  * - requestId: one ID per request, for logs and background work.
  * - clientId:  the app the token was made for, for the audit log only. The
  *              app chose or was given this ID when it registered, so it says
@@ -37,6 +40,7 @@ export interface TenantContext {
   readonly role: CompanyRole;
   readonly tier: Tier;
   readonly placement: Placement;
+  readonly plan: PlanName;
   readonly requestId: string;
   readonly clientId?: string;
 }

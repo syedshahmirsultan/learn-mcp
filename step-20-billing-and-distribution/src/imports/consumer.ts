@@ -1,6 +1,8 @@
 import type { Client } from "pg";
 import { z } from "zod";
 import { roleInCompany } from "../auth/create-auth";
+import { PLAN_NAMES, type PlanName } from "../billing/plans";
+import { planDropped } from "../billing/usage";
 import { forService, forTenant, lookupPlacement } from "../db/tenant";
 import { publishAfter, type EventQueue } from "../events/queue";
 import { inSpan, shortName } from "../observe/spans";
@@ -39,6 +41,7 @@ const Value = z.string().max(MAX_BYTES); // validateRow gives a value that is to
 const Message = z.strictObject({
   tenant: TenantEnvelopeInput,
   importId: z.uuid(),
+  plan: z.enum(PLAN_NAMES).optional(),
   rows: z
     .array(
       z.strictObject({
@@ -56,7 +59,7 @@ const Message = z.strictObject({
 }) satisfies z.ZodType<OrderImportMessage>;
 
 /** The import-orders queue: save the valid rows as orders, and record the rest as failed. */
-async function importOrders(authDb: D1Database, { tenant, importId, rows }: OrderImportMessage): Promise<void> {
+async function importOrders(authDb: D1Database, { tenant, importId, plan, rows }: OrderImportMessage): Promise<void> {
   const inCompany: InCompany = async (work) => forTenant({ orgId: tenant.orgId, placement: await lookupPlacement(tenant.orgId) }, work);
   await inImport(inCompany, tenant, importId, async (db) => {
     // A message can arrive twice. Rows that already have a result are done.
@@ -88,8 +91,8 @@ async function importOrders(authDb: D1Database, { tenant, importId, rows }: Orde
 
     // Last, right before writing: minutes or hours may have passed since the
     // tool call, so ask the membership table, not the message, what this
-    // person may do NOW.
-    const refusal = await whyRefused(authDb, tenant);
+    // person may do NOW, and whether the company still has the plan for it.
+    const refusal = await whyRefused(authDb, tenant, plan);
     if (refusal) {
       console.warn("import refused", { ...tenant, importId, refusal });
       await refuseImport(db, tenant.orgId, importId, refusal);
@@ -146,10 +149,10 @@ async function inImport(inCompany: InCompany, { orgId, userId, requestId }: Tena
   });
 }
 
-/** Why this person may not import orders right now, or null when they may. */
-async function whyRefused(authDb: D1Database, { orgId, userId }: TenantEnvelope): Promise<string | null> {
+/** Why this import may not go on right now, or null when it may. Orders it already saved stay. */
+async function whyRefused(authDb: D1Database, { orgId, userId }: TenantEnvelope, startedOn: PlanName | undefined): Promise<string | null> {
   const role = await roleInCompany(authDb, userId, orgId);
-  if (role === IMPORT_ROLE) return null;
+  if (role === IMPORT_ROLE) return planDropped(orgId, startedOn, "import");
   return role === null
     ? "The person who started this import is no longer a member of the company, so the import was stopped."
     : "The person who started this import is no longer an admin of the company, so the import was stopped.";

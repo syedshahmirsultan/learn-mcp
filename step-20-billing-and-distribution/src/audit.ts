@@ -18,7 +18,8 @@ import type { ServiceEnvelope } from "./tenant/service";
  * - ok:           it did what it was asked
  * - asked:        nothing happened yet, the user was asked to confirm first
  * - forbidden:    the person's role, or the app's scopes, don't allow it
- * - rate_limited: too many calls that change data, or too many searches
+ * - rate_limited: too many calls that change data, or too many searches, or
+ *                 the action needs more than is left of the company's plan
  * - error:        it couldn't be done; the Worker's logs say why
  */
 export type AuditResult = "started" | "ok" | "asked" | "forbidden" | "rate_limited" | "error";
@@ -95,10 +96,10 @@ export function resultOfTool(answer: unknown): AuditResult {
   const a = answer as { resultType?: string; isError?: boolean; structuredContent?: { confirmation_required?: unknown }; content?: { text?: string }[] } | undefined;
   if (a?.resultType === "input_required" || a?.structuredContent?.confirmation_required === true) return "asked";
   if (!a?.isError) return "ok";
-  // Our own fixed beginnings: requiresRole (src/tenant) and the limits (src/tools/errors.ts).
+  // Our own fixed beginnings: requiresRole (src/tenant) and the limits (src/tools/errors.ts, src/billing/usage.ts).
   const text = a.content?.[0]?.text ?? "";
   if (text.startsWith("403 Forbidden")) return "forbidden";
-  if (text.startsWith("Rate limit reached")) return "rate_limited";
+  if (text.startsWith("Rate limit reached") || text.startsWith("Plan limit reached")) return "rate_limited";
   return "error";
 }
 
@@ -113,7 +114,8 @@ interface ToolConfig {
  * place, called before the first tool is registered (src/server.ts), so a new
  * tool can't be forgotten.
  *
- * NOT recorded: a call whose arguments don't match the tool's schema, which
+ * NOT recorded: a call over the plan's limit (src/billing/usage.ts), which is
+ * only in the Worker's logs; a call whose arguments don't match the tool's schema, which
  * never reaches the tool, and a call over the limit for all calls
  * (src/call-limit.ts), or a flood of calls would become a flood of rows.
  */

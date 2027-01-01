@@ -80,6 +80,8 @@ export default defineConfig(({ mode }) => {
 				UserState: exports.durableObject({ storage: "sqlite" }),
 				// One object per company: its webhook subscriptions (src/state/company-events.ts).
 				CompanyEvents: exports.durableObject({ storage: "sqlite" }),
+				// One object per company: what it used of its plan this month (src/state/company-usage.ts).
+				CompanyUsage: exports.durableObject({ storage: "sqlite" }),
 					// The sales report Workflow (src/reports/workflow.ts). `name` is the
 					// Workflow's identity on the account: its instances and their saved
 					// steps belong to it. It starts with the Worker's name, so no other step or
@@ -162,6 +164,11 @@ export default defineConfig(({ mode }) => {
 				// bytes. Its own key, so changing it never signs anyone out. Set it with
 				// `npx cf workers secrets update CONFIRMATION_SECRET --worker <name>`.
 				CONFIRMATION_SECRET: bindings.secret(),
+				// Stripe, test mode only. Only src/billing/stripe.ts reads them. Set them
+				// with `npx cf workers secrets update STRIPE_SECRET_KEY --worker <name> --type secret_text`,
+				// and the same for STRIPE_WEBHOOK_SECRET (SECURITY.md, section 8).
+				STRIPE_SECRET_KEY: bindings.secret(),
+				STRIPE_WEBHOOK_SECRET: bindings.secret(),
 				// The sign-in database (D1), one per environment. Better Auth keeps
 				// users, sessions, companies (organizations), members and OAuth clients
 				// and tokens here. Sales data lives in Neon (HYPERDRIVE). Its
@@ -189,6 +196,11 @@ export default defineConfig(({ mode }) => {
 				COMPANY_EVENTS: bindings.durableObject({
 					worker,
 					exportName: "CompanyEvents",
+				}),
+				// One CompanyUsage object per company. Only src/state/index.ts uses it.
+				COMPANY_USAGE: bindings.durableObject({
+					worker,
+					exportName: "CompanyUsage",
 				}),
 				// The producer side of the events queue. A message only says "look in this
 				// company's outbox" or "send this event to that subscription".

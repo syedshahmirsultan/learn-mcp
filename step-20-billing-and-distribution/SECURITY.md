@@ -70,14 +70,17 @@ A6 is specific to MCP. The model reads our data and can also call our tools, so 
 | Elicitation: the report size question | The person who started the report | Bound to that person and company, then checked again in the Workflow (`src/reports/workflow.ts:178`) | R1 |
 | Tasks: `tasks/get`, `update`, `cancel` | The person who started the task | Random IDs, and "Task not found" for everyone else (`ownReport` in `src/tasks/report-task.ts`) | R8, R11 |
 | Events: `poll`, `subscribe`, `unsubscribe` | Members | Company from the token, 20 subscriptions per user, 24 hours at most | R7, R8, R13 |
-| Durable Objects: `UserState`, `CompanyEvents` | Only our own Worker | Names built from verified IDs in `src/state/index.ts` | R11 |
+| `upgrade_plan` and the plan check (step 20) | `upgrade_plan` is for admins. Every other tool call is counted | No payment or card detail passes through the chat: the tool only gives a link to Stripe's page or to `/plans`, and only the webhook changes the plan (`src/tools/upgrade-plan.ts`). If the plan or the count can't be read, the call is refused (`src/billing/usage.ts`) | R8, R11 |
+| Durable Objects: `UserState`, `CompanyEvents`, `CompanyUsage` | Only our own Worker | Names built from verified IDs in `src/state/index.ts` | R11 |
 | Queues: imports, events, and their dead letters | Only our own Worker | Message shape checked, membership re-checked before writing or sending | R12 |
 | Workflow: the sales report | Started and approved through tools | Rights re-checked at start, after the size answer and at publish | R12 |
 | Sign-in: `/api/auth/*`, `/.well-known/*`, our HTML pages | Anyone | Better Auth, rate limits in D1, exact redirect URIs, pages can't be framed | R4, R6, R10 |
 | Client metadata fetch (CIMD) | Anyone starting a sign-in | Size and time limits, no redirects (`src/auth/cimd-fetch.ts`) | R13 |
+| `/api/stripe/webhook` (step 20) | Anyone | Stripe's signature on the raw body, at most 5 minutes old. The company comes from our own record of the checkout, through a lookup that returns only the company. Then the `billing` database role, which can't read a sale (`src/billing/webhook.ts`, migration 0022) | R11, R12 |
+| `/plans` and `/api/billing/*` (step 20) | A signed-in browser; paying and managing are for admins | Our own Origin only, membership and role read again on each call, 20 changes a minute. The only input is the plan (`src/billing/routes.ts`) | R6, R11 |
 | Deployment and scripts | The developer | Git-ignored files, the owner role is never given to the Worker | R9 |
 
-The 13 write tools are `create_order`, `add_to_draft`, `clear_draft`, `submit_draft`, `start_sales_report`, `generate_sales_report`, and for admins `approve_report`, `bulk_import_orders`, `add_policy_document`, `update_company_playbook`, `update_company_settings`, `invite_member` and `remove_member`. The protocol method `events/subscribe` uses the same limit.
+The 13 write tools are `create_order`, `add_to_draft`, `clear_draft`, `submit_draft`, `start_sales_report`, `generate_sales_report`, and for admins `approve_report`, `bulk_import_orders`, `add_policy_document`, `update_company_playbook`, `update_company_settings`, `invite_member` and `remove_member`. Step 20 adds `upgrade_plan`, for admins. The protocol method `events/subscribe` uses the same limit.
 
 ## 4. The risks, ranked
 
@@ -356,6 +359,8 @@ Staging and production have different values for all of these. `<name>` is the W
 | `BETTER_AUTH_SECRET` | Worker secret, `.dev.vars` | 1. `npx cf workers secrets update BETTER_AUTH_SECRET --worker <name>`. 2. Right after it, delete the signing keys: `npx cf d1 query <authDb id> --sql "DELETE FROM jwks"` | Browser sign-ins end, and access tokens stop working. Between 1 and 2 nobody can get a new token, because the old keys are encrypted with the old secret. Refresh tokens don't depend on it, so connected apps should get a new token by themselves |
 | Token signing keys | D1, table `jwks`, encrypted with the secret above | Step 2 above, alone | Access tokens stop working, and new keys are made at the next sign-in or refresh |
 | `CONFIRMATION_SECRET` | Worker secret, `.dev.vars` | `npx cf workers secrets update CONFIRMATION_SECRET --worker <name>` | Confirmations of the last five minutes are refused, and the user is asked again |
+| `STRIPE_SECRET_KEY` (test mode) | Worker secret, `.dev.vars` | Make a new restricted key in Stripe with Write for Checkout Sessions and Customer portal, and Read for Products, Prices and Subscriptions. Then `npx cf workers secrets update STRIPE_SECRET_KEY --worker <name> --type secret_text`, and delete the old key in Stripe | Nothing stops if the new one is set first. `npm run stripe:setup` asks for the full test key and keeps it nowhere |
+| `STRIPE_WEBHOOK_SECRET` | Worker secret, `.dev.vars` | In Stripe, open the webhook and roll its secret, keeping the old one for a few hours. Then `npx cf workers secrets update STRIPE_WEBHOOK_SECRET --worker <name> --type secret_text` | Events that fail in between are sent again by Stripe |
 | Password of `stockroom_app` | Hyperdrive, `.env.step-20` | `npm run db:set-app-password:step-20`, then at once `npm run hyperdrive:update` | New database connections fail between the two commands |
 | The same, for local work | `.env` | `npm run db:set-app-password` | Restart `npm run dev` |
 | The owner's password (Neon) | `.env.step-20`, `.env.dev` | In Neon, choose the branch, then Roles, then Reset password. Put the new connection string in the file | The Worker isn't affected, because it never had this one. Other steps' branches keep their own |

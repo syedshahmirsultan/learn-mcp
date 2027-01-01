@@ -64,12 +64,12 @@ export const safeToolName = (name: unknown): string => (typeof name === "string"
 export function outcomeOf(answer: unknown, call: Pick<CurrentCall, "ran" | "errorType">): { result: CallResult; errorType: string | null } {
   const result = resultOfTool(answer);
   if (result === "forbidden") return { result, errorType: "role" };
-  if (result === "rate_limited") return { result, errorType: "rate_limit" };
+  const text = (answer as { content?: { text?: string }[] } | undefined)?.content?.[0]?.text ?? "";
+  if (result === "rate_limited") return { result, errorType: text.startsWith("Plan limit reached") ? "plan_limit" : "rate_limit" };
   if (result !== "error") return { result: result === "asked" ? "asked" : "ok", errorType: null };
   if (call.errorType) return { result: "error", errorType: call.errorType };
   // The SDK checks the input before the tool runs, and its answer after.
   if (!call.ran) return { result: "tool_error", errorType: "invalid_input" };
-  const text = (answer as { content?: { text?: string }[] }).content?.[0]?.text ?? "";
   if (text.startsWith("Output validation error")) return { result: "error", errorType: "invalid_output" };
   return { result: "tool_error", errorType: "refused" };
 }

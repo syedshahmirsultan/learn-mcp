@@ -14,8 +14,8 @@ const SECRETS: readonly [RegExp, string][] = [
   // An Authorization header. The token itself is matched too, wherever it is.
   [/\b(Bearer|Basic|DPoP)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "$1 [secret]"],
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]*)?/g, "[token]"],
-  // Webhook signing secrets and Neon's own passwords and keys
-  [/\b(whsec_|npg_|napi_)[A-Za-z0-9+/=_-]+/g, "$1[secret]"],
+  // Webhook signing secrets, Stripe keys, and Neon's own passwords and keys
+  [/\b(whsec_|sk_test_|sk_live_|rk_test_|rk_live_|npg_|napi_)[A-Za-z0-9+/=_-]+/g, "$1[secret]"],
   // password=..., "client_secret": "...", api-key: ...
   [/\b(password|passwd|pwd|secret|client_secret|api[_-]?key|access_token|refresh_token|code_verifier)(["']?\s*[:=]\s*["']?)[^\s"',;&]+/gi, "$1$2[secret]"],
 ];

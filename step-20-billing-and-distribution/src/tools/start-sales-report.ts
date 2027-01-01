@@ -2,7 +2,8 @@ import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { needsScope } from "../auth/require-scope";
-import { beginReport } from "../reports/begin";
+import { confirmationInput } from "../confirm";
+import { beginReport, checkReport } from "../reports/begin";
 import type { ReportWorkflow } from "../reports/runs";
 import type { TenantContext } from "../tenant";
 import { widgetUri } from "../widgets/resources";
@@ -46,9 +47,11 @@ export function registerStartSalesReport(server: McpServer, ctx: TenantContext, 
         "It returns a report ID straight away, BEFORE the report is ready: tell the user it has started, then use get_report_status to follow it (usually under a minute). " +
         "One report covers one year: for several years, start one for each. " +
         "If the user already has a report for that year in progress, it returns that one instead of starting another, so it is safe to call again. " +
+        "It counts towards the report years of the company's plan. If that uses a large share of the month, the user is asked to confirm first. " +
         "For a quick answer about sales, use get_sales_summary or answer_business_question instead. Only start a report when the user asks for one, now or earlier, such as 'when we reach the monthly target, start the yearly report'.",
       inputSchema: z.strictObject({
         year: yearInput(),
+        ...confirmationInput,
       }),
       outputSchema: Output,
       // It writes (a report row and a run), so not read-only; it only ADDS, so
@@ -60,13 +63,17 @@ export function registerStartSalesReport(server: McpServer, ctx: TenantContext, 
       // The standard MCP Apps link to the widget. Hosts without apps ignore it.
       _meta: { ui: { resourceUri: widgetUri("task-status") } },
     },
-    guardWrite(ctx, "start_sales_report", "get_report_status", async ({ year }: { year: number }) => {
+    guardWrite(ctx, "start_sales_report", "get_report_status", async (args: { year: number; confirmation_token?: string }, call) => {
+      const { year } = args;
+      const stop = await checkReport(ctx, call, { tool: "start_sales_report", year, throughYear: year, args });
+      if (stop) return stop;
       const begun = await beginReport(ctx, workflow, "start_sales_report", year);
       if (!begun) {
         return toolError(
           "start_sales_report could not start the report's background run just now, so no report is being built. Wait a moment and call it once more; if it fails again, tell the user the report service is unavailable.",
         );
       }
+      if ("refusal" in begun) return toolError(begun.refusal);
       const { row, isNew } = begun;
 
       const status = row.status === "running" ? "running" : "queued";

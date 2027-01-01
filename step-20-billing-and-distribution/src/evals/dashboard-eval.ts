@@ -20,6 +20,7 @@ export const WIDGET_OF: Record<string, string> = {
   start_sales_report: "task-status",
   generate_sales_report: "task-status",
   get_report_status: "task-status",
+  get_my_plan: "plan-usage",
 };
 
 /** The widgets that these calls could have opened, each once. */

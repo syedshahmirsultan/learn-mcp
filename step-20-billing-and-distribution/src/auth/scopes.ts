@@ -15,7 +15,7 @@ export const SCOPE_TEXT = {
   "sales:write": "Create orders, change your draft order, and start or stop sales reports",
   "events:subscribe": "Send news of new orders and reached sales targets to a web address the app chooses",
   "company:admin":
-    "Manage the company, if you are an admin: see, invite and remove people, change settings, the playbook and policies, import orders, and approve reports",
+    "Manage the company, if you are an admin: see, invite and remove people, change settings, the playbook and policies, import orders, approve reports, and open the page to pay for a bigger plan",
 } as const;
 
 export type Scope = keyof typeof SCOPE_TEXT;

@@ -31,12 +31,13 @@ describe("errors", () => {
     ["an access token", `invalid token ${JWT}`],
     ["a webhook secret", `could not sign with whsec_${btoa(PASSWORD)}`],
     ["a Neon password", `password npg_${"A1b2".repeat(4)} was refused`],
+    ["a Stripe key", `Invalid API Key provided: rk_${"test"}_${PASSWORD.replaceAll("-", "")}`],
     ["a named value", `{"client_secret":"${PASSWORD}"} and password=${PASSWORD}&x=1`],
   ])("lose %s before they are logged", (_what, message) => {
     const logged = capture();
     logFailure("a_tool", new Error(message));
     const kept = logged() + withoutSecrets(message) + errorText(new Error(message)) + JSON.stringify(describeError(new Error(message)));
-    for (const secret of [PASSWORD, btoa(PASSWORD), JWT, "A1b2A1b2"]) expect(kept).not.toContain(secret);
+    for (const secret of [PASSWORD, btoa(PASSWORD), JWT, "A1b2A1b2", PASSWORD.replaceAll("-", "")]) expect(kept).not.toContain(secret);
     expect(kept).toContain("[");
   });
 
@@ -54,7 +55,7 @@ describe("the source code", () => {
   it("holds no secret", () => {
     expect(files.length).toBeGreaterThan(50);
     for (const [path, text] of files) {
-      expect(text, path).not.toMatch(/postgres(ql)?:\/\/[^\s:/]+:[^\s@]+@|npg_[A-Za-z0-9]{8}|sk-ant-|sk_(live|test)_[A-Za-z0-9]|whsec_[A-Za-z0-9+/]{16}|-----BEGIN|eyJ[A-Za-z0-9_-]{20}/);
+      expect(text, path).not.toMatch(/postgres(ql)?:\/\/[^\s:/]+:[^\s@]+@|npg_[A-Za-z0-9]{8}|sk-ant-|[sr]k_(live|test)_[A-Za-z0-9]|whsec_[A-Za-z0-9+/]{16}|-----BEGIN|eyJ[A-Za-z0-9_-]{20}/);
     }
   });
 
@@ -69,7 +70,7 @@ describe("the source code", () => {
 
 describe("a running server", { timeout: 300_000 }, () => {
   it("puts no secret in a log, an error or any tool's result", async () => {
-    const secrets = { BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET, CONFIRMATION_SECRET: env.CONFIRMATION_SECRET, databasePassword: env.HYPERDRIVE.password, accessToken: ana.token };
+    const secrets = { BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET, CONFIRMATION_SECRET: env.CONFIRMATION_SECRET, STRIPE_SECRET_KEY: env.STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET: env.STRIPE_WEBHOOK_SECRET, databasePassword: env.HYPERDRIVE.password, accessToken: ana.token };
     for (const [name, value] of Object.entries(secrets)) expect(value.length, name).toBeGreaterThan(10);
     const logged = capture();
     const seen: string[] = [];

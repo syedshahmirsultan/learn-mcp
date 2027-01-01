@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PLAN_NAMES } from "../billing/plans";
 import { TenantEnvelopeInput } from "../tenant/service";
 
 /**
@@ -17,6 +18,8 @@ export const ReportParams = z.strictObject({
   year: z.number().int().min(2000).max(2100),
   // The last year covered, for a report over several years. Left out: only `year`.
   throughYear: z.number().int().min(2000).max(2100).optional(),
+  // The company's plan when the report was started. If it has a smaller one later, the run stops.
+  plan: z.enum(PLAN_NAMES).optional(),
   // Orders per page. 500 by default; the tests use small pages to get several.
   pageSize: z.number().int().min(10).max(1000).default(500),
 });

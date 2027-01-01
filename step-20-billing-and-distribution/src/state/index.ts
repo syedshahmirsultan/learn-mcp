@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { tenantKey, tenantObjectName, type TenantContext } from "../tenant";
 import type { CompanyEvents } from "./company-events";
+import type { CompanyUsage } from "./company-usage";
 import type { UserState } from "./user-state";
 
 /**
@@ -36,4 +37,14 @@ export function userState(ctx: Pick<TenantContext, "orgId" | "userId">): Durable
 export function companyEvents(ctx: Pick<TenantContext, "orgId">): DurableObjectStub<CompanyEvents> {
   const objects = env.COMPANY_EVENTS as unknown as DurableObjectNamespace<CompanyEvents>;
   return objects.getByName(tenantKey(ctx, "events"));
+}
+
+/**
+ * The company's own CompanyUsage object: "org:<orgId>:usage". It counts what
+ * all its members use together, each month. The same rule: the company comes
+ * from the verified context, so nobody can use up another company's plan.
+ */
+export function companyUsage(ctx: Pick<TenantContext, "orgId">): DurableObjectStub<CompanyUsage> {
+  const objects = env.COMPANY_USAGE as unknown as DurableObjectNamespace<CompanyUsage>;
+  return objects.getByName(tenantKey(ctx, "usage"));
 }

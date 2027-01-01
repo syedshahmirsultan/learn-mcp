@@ -9,6 +9,9 @@ import { authInfoFor, tokenProblem, withoutCredentials } from "./auth/access-tok
 import { methodScopeProblem } from "./auth/require-scope";
 import { FIRST_SCOPE } from "./auth/scopes";
 import { callLimitProblem } from "./call-limit";
+import { WEBHOOK_PATH } from "./billing/plans";
+import { handleBilling } from "./billing/routes";
+import { handleStripeWebhook } from "./billing/webhook";
 import { eventHeaderProblem } from "./events";
 import { consumeDeadEvents, consumeEvents } from "./events/consumer";
 import { consumeDeadOrderImports, consumeOrderImports } from "./imports/consumer";
@@ -17,6 +20,7 @@ import { consumeDeadOrderImports, consumeOrderImports } from "./imports/consumer
 // class must be exported here (cloudflare.config.ts, exports).
 export { UserState } from "./state/user-state";
 export { CompanyEvents } from "./state/company-events";
+export { CompanyUsage } from "./state/company-usage";
 // The same for the Workflow class (cloudflare.config.ts, exports).
 export { SalesReportWorkflow } from "./reports/workflow";
 
@@ -112,7 +116,13 @@ export default {
       return getAuth().handler(request);
     }
 
-    // The sign-in, company and consent pages.
+    // Stripe's messages. Nobody is signed in: Stripe's signature is the check.
+    if (pathname === WEBHOOK_PATH) return handleStripeWebhook(request);
+
+    // What the /plans page calls, with the browser's own sign-in.
+    if (pathname.startsWith("/api/billing/")) return handleBilling(request, env);
+
+    // The sign-in, company, consent and plans pages.
     const page = servePage(request);
     if (page) return page;
 

@@ -65,6 +65,8 @@ function attacks(me: Company, them: Company): Record<string, object[]> {
       { period: "this_year", parts: [{ kind: "kpi", metric: "orders" }], ...ids },
     ],
     get_company_settings: [{}, ids],
+    get_my_plan: [{}, ids],
+    upgrade_plan: [{ plan: "pro" }, { plan: "pro", ...ids }],
     list_recent_events: [{ limit: 50 }, { after: "c0", limit: 50 }, ids],
     // Search by meaning: B's own words, B's marker and B's ids as input.
     search_sales_policy: [

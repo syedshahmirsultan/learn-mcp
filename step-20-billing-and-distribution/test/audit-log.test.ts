@@ -85,7 +85,7 @@ describe("every tool call", { timeout: 120_000 }, () => {
 
 describe("when a row can't be saved", { timeout: 60_000 }, () => {
   // A request ID the table refuses stands in for a log that is out of reach.
-  const broken = (): TenantContext => ({ orgId: ana.orgId, userId: ana.userId, role: "admin", tier: "shared", placement: { tier: "shared" }, requestId: "x".repeat(101) });
+  const broken = (): TenantContext => ({ orgId: ana.orgId, userId: ana.userId, role: "admin", tier: "shared", placement: { tier: "shared" }, plan: "team", requestId: "x".repeat(101) });
 
   it("a change is not made", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});

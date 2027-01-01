@@ -15,11 +15,16 @@
  *      Auth's /organization/accept-invitation only accepts for a user whose
  *      VERIFIED email matches the invitation.
  *
+ *   5. PLANS_PAGE  the company's plan, and for an admin the links to Stripe's
+ *      own pages to pay, change or cancel (src/billing/routes.ts). It takes no
+ *      card details, and coming back to it from Stripe changes nothing.
+ *
  * Better Auth sends the browser to each page with a signed copy of the OAuth
  * request in the query string (ending in &sig=...). Each page passes that back
  * as `oauth_query`, so Better Auth can resume the same authorization.
  */
 
+import { PLANS, PLANS_PAGE } from "../billing/plans";
 import { SCOPE_TEXT, SIGN_IN_SCOPE_TEXT } from "./scopes";
 
 export const LOGIN_PAGE = "/sign-in";
@@ -46,8 +51,8 @@ const COMMON_SCRIPT = `
     for (const [k, v] of params) if (k === "sig" || k === "ba_param" || signed.has(k)) out.append(k, v);
     return out.toString();
   }
-  async function api(path, body) {
-    const res = await fetch("/api/auth" + path, {
+  async function api(path, body, base = "/api/auth") {
+    const res = await fetch(base + path, {
       method: body ? "POST" : "GET",
       headers: body ? { "Content-Type": "application/json", Accept: "application/json" } : { Accept: "application/json" },
       body: body ? JSON.stringify(body) : undefined,
@@ -249,11 +254,99 @@ const ACCEPT_INVITATION_HTML = page(
   load();`,
 );
 
+const number = (n: number) => n.toLocaleString("en-US");
+const PLAN_ROWS = Object.entries(PLANS)
+  .map(
+    ([id, p]) => `<section id="plan-${id}"><h2>${p.name}, $${p.usd} a month <span class="muted" hidden>(your plan)</span></h2>
+    <p>${number(p.toolCalls)} tool calls, ${p.reportYears} report ${p.reportYears === 1 ? "year" : "years"} and ${number(p.importedRows)} imported rows a month.</p>
+    ${id === "free" ? "" : `<button data-plan="${id}" hidden>Pay for ${p.name} on Stripe</button>`}</section>`,
+  )
+  .join("\n  ");
+
+const PLANS_HTML = page(
+  "Your company's plan",
+  `<h1>Your company's plan</h1>
+  <div id="signin" hidden>
+    <p>Sign in with your Stockroom sales account.</p>
+    <form id="form">
+      <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
+      <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" minlength="10" required>
+      <button type="submit">Sign in</button>
+    </form>
+  </div>
+  <div id="plans" hidden>
+    <label for="company">Company</label><select id="company"></select>
+    <p id="now" role="status"></p>
+  ${PLAN_ROWS}
+    <button id="manage" hidden>Manage payment on Stripe</button>
+    <p class="muted">One price for the whole company, with as many members as you like. You pay on Stripe's page, and this server never sees your card.</p>
+  </div>`,
+  `
+  const $ = (id) => document.getElementById(id);
+  const billing = (path, body) => api(path, body, "/api/billing");
+  const paid = new URLSearchParams(location.search).has("paid");
+  let shown;
+  const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  async function load() {
+    const session = await api("/get-session").catch(() => null);
+    $("signin").hidden = !!(session && session.user);
+    if (!session || !session.user) return;
+    const companies = await api("/organization/list");
+    const active = session.session.activeOrganizationId;
+    const options = companies.map((c) => new Option(c.name, c.id, false, c.id === active));
+    if (!companies.some((c) => c.id === active)) options.unshift(new Option("Choose a company", "", true, true));
+    $("company").replaceChildren(...options);
+    $("plans").hidden = false;
+    if (companies.some((c) => c.id === active)) show(await billing("/plan"));
+  }
+  function show(p) {
+    shown = p;
+    const admin = p.role === "admin";
+    for (const label of document.querySelectorAll("h2 span")) label.hidden = label.closest("section").id !== "plan-" + p.plan;
+    for (const button of document.querySelectorAll("button[data-plan]")) button.hidden = !admin || p.plan !== "free";
+    $("manage").hidden = !admin || !p.canManage;
+    const lines = [];
+    if (paid && p.plan === "free") lines.push("Waiting for Stripe to confirm the payment. This can take a minute.");
+    if (p.status === "past_due") lines.push("The last payment failed. Stripe will try again. Check the card under Manage payment.");
+    if (p.plan !== "free" && p.cancelsAt) lines.push("Cancelled. The plan ends on " + day(p.cancelsAt) + ".");
+    else if (p.plan !== "free" && p.periodEnd) lines.push("Paid until " + day(p.periodEnd) + ", then it renews.");
+    if (!admin) lines.push("Only an admin of your company can change the plan.");
+    $("now").textContent = lines.join(" ");
+  }
+  async function go(path, body) {
+    $("error").textContent = "";
+    try {
+      // What is paid for must be the company the page shows, and another tab can change that.
+      if ((await billing("/plan")).companyId !== shown.companyId) throw new Error("The company changed in another tab. Load this page again.");
+      follow(await billing(path, body));
+    } catch (err) { showError(err); }
+  }
+  for (const button of document.querySelectorAll("button[data-plan]")) button.addEventListener("click", () => go("/checkout", { plan: button.dataset.plan }));
+  $("manage").addEventListener("click", () => go("/portal", {}));
+  $("company").addEventListener("change", async () => {
+    try { await api("/organization/set-active", { organizationId: $("company").value }); location.assign("${PLANS_PAGE}"); }
+    catch (err) { showError(err); }
+  });
+  $("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try { await api("/sign-in/email", { email: $("email").value, password: $("password").value }); await load(); }
+    catch (err) { showError(err); }
+  });
+  load().then(async () => {
+    // Back from Stripe: look again for a minute. The webhook is what changes the plan.
+    for (let i = 0; paid && shown && shown.plan === "free" && i < 20; i++) {
+      await new Promise((r) => setTimeout(r, 3000));
+      show(await billing("/plan"));
+    }
+  }).catch(showError);`,
+);
+
 const PAGES: Record<string, string> = {
   [LOGIN_PAGE]: LOGIN_HTML,
   [COMPANY_PAGE]: COMPANY_HTML,
   [CONSENT_PAGE]: CONSENT_HTML,
   [ACCEPT_INVITATION_PAGE]: ACCEPT_INVITATION_HTML,
+  [PLANS_PAGE]: PLANS_HTML,
 };
 
 /** Serves one of the pages, or returns null if the path isn't one of them. */

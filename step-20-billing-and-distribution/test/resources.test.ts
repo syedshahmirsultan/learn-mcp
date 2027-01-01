@@ -15,6 +15,7 @@ describe("sales://schema resource", () => {
       expect.objectContaining({ uri: widgetUri("answer-table"), mimeType: "text/html;profile=mcp-app" }),
       expect.objectContaining({ uri: widgetUri("draft-summary"), mimeType: "text/html;profile=mcp-app" }),
       expect.objectContaining({ uri: widgetUri("import-status"), mimeType: "text/html;profile=mcp-app" }),
+      expect.objectContaining({ uri: widgetUri("plan-usage"), mimeType: "text/html;profile=mcp-app" }),
       expect.objectContaining({ uri: widgetUri("orders-table"), mimeType: "text/html;profile=mcp-app" }),
       expect.objectContaining({ uri: widgetUri("sales-chart"), mimeType: "text/html;profile=mcp-app" }),
       expect.objectContaining({ uri: widgetUri("order-form"), mimeType: "text/html;profile=mcp-app" }),

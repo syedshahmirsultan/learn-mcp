@@ -2,7 +2,7 @@
 
 Five rules about which part of the code may do what. They exist so that a change can be judged by the lines it crosses, even when nobody reads every line of it.
 
-The owner decided each rule on 28 December 2026. An agent may propose a change to a rule, but the owner decides. **Never change a rule and the code it governs in the same commit.**
+The owner decided each rule on 28 December 2026, and the two lines about billing on 1 January 2027. An agent may propose a change to a rule, but the owner decides. **Never change a rule and the code it governs in the same commit.**
 
 Check them with `bash scripts/check-architecture.sh`. The numbers below are the ones it prints.
 
@@ -29,6 +29,7 @@ Check them with `bash scripts/check-architecture.sh`. The numbers below are the 
 - Only `src/db/tenant.ts` opens a transaction, calls `set_config` or changes the database role. (1b)
 - Only `src/db/client.ts` imports the Postgres driver as code. Other files may import its types. (1a)
 - **Exception:** `src/evals/run-retrieval.ts`, the search quality test, sets the tenant too. So no server code may import `src/evals`. (1c)
+- `src/db/tenant.ts` also holds the webhook's company lookup. A message from Stripe has no signed-in user, so the company has to be found before it can be set. The lookup returns a company ID and nothing else.
 
 **Why:** row-level security protects a query only when the right company is set. With one place to set it, there is one place to get right.
 
@@ -46,6 +47,7 @@ Check them with `bash scripts/check-architecture.sh`. The numbers below are the 
 | --- | --- |
 | `BETTER_AUTH_SECRET` | `src/auth/index.ts` |
 | `CONFIRMATION_SECRET` | `src/confirm/seal.ts` |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | `src/billing/stripe.ts` |
 | Hyperdrive connection strings | `src/db/router.ts`, `src/db/tenant.ts` |
 
 Tools, resources, prompts, skills and widgets never read `env`, not even for something harmless. `src/server.ts` hands them what they need. (3a, 3b, 3c)

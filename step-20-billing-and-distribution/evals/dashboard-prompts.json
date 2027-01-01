@@ -5,7 +5,7 @@
     "Start a draft order for kamran@buttmotors.pk with 3 x Floor Cleaner 5L. I'll finish it later.",
     "Import these past orders for me:\norder_date,customer_email,product,quantity\n2025-02-03,ayesha@khanstationers.pk,Green Tea (100 bags),3\n2025-02-04,nobody@nowhere.pk,Green Tea (100 bags),1"
   ],
-  "changesData": ["create_order", "add_to_draft", "submit_draft", "clear_draft", "start_sales_report", "generate_sales_report", "approve_report", "bulk_import_orders", "invite_member", "remove_member", "update_company_settings", "add_policy_document", "update_company_playbook"],
+  "changesData": ["create_order", "add_to_draft", "submit_draft", "clear_draft", "start_sales_report", "generate_sales_report", "approve_report", "bulk_import_orders", "invite_member", "remove_member", "update_company_settings", "add_policy_document", "update_company_playbook", "upgrade_plan"],
   "prompts": [
     { "id": 1, "prompt": "How did we do last quarter?", "expect": { "tool": "show_dashboard", "args": { "period": "last_quarter" } }, "widget": "dashboard", "right": "Cards for revenue and orders, and at least one chart. Until 31 December: July to September, 314,470 from 32 orders, up 51.0% on April to June. From 1 January: October to December, 344,990 from 28 orders, up 9.7%." },
     { "id": 2, "prompt": "Give me November's sales review.", "expect": { "tool": "show_dashboard" }, "widget": "dashboard", "extraWidgets": ["sales-chart", "orders-table", "answer-table"], "right": "November 2026: 107,730 from 10 orders, down 33.7% on October. Then a short written review with recommendations, and no figure that isn't on the screen or in a tool's answer." },

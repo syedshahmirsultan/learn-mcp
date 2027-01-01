@@ -26,12 +26,12 @@ const sendEvent = (workflow: ReportWorkflow, reportId: string, event: { type: st
  * an error.
  *
  * The params are the step 7 tenant envelope, from the verified token of THIS
- * call, never from tool input, plus the report's ID and years.
+ * call, never from tool input, plus the company's plan now and the report's ID and years.
  */
 export async function startRun(workflow: ReportWorkflow, ctx: TenantContext, reportId: string, year: number, throughYear = year): Promise<void> {
   try {
     const labels = { ...about(reportId), "app.request_id": ctx.requestId, "app.org_id": ctx.orgId };
-    await inSpan("workflow create", labels, () => workflow.create({ id: reportId, params: { tenant: tenantEnvelope(ctx), reportId, year, throughYear } }));
+    await inSpan("workflow create", labels, () => workflow.create({ id: reportId, params: { tenant: tenantEnvelope(ctx), reportId, year, throughYear, plan: ctx.plan } }));
   } catch (err) {
     if (err instanceof Error && err.message.includes("instance.already_exists")) return;
     throw err;

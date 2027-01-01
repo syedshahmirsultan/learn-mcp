@@ -20,6 +20,7 @@ const ctx: TenantContext = {
   role: "member",
   tier: "shared",
   placement: { tier: "shared" },
+  plan: "free",
   requestId: "req-1",
 };
 
@@ -78,7 +79,7 @@ describe("resolveTenant", () => {
     const user = await signUpTestUser();
     const result = await resolveTenant(env.AUTH_DB, { sub: user.userId, org_id: user.orgId }, "req-xyz");
     expect(result).toEqual({
-      ctx: { orgId: user.orgId, userId: user.userId, role: "admin", tier: "shared", placement: { tier: "shared" }, requestId: "req-xyz" },
+      ctx: { orgId: user.orgId, userId: user.userId, role: "admin", tier: "shared", placement: { tier: "shared" }, plan: "team", requestId: "req-xyz" },
     });
   });
 

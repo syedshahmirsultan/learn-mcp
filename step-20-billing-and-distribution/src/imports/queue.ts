@@ -1,3 +1,4 @@
+import type { PlanName } from "../billing/plans";
 import { inSpan } from "../observe/spans";
 import { tenantEnvelope, type TenantContext, type TenantEnvelope } from "../tenant/context";
 import type { CsvRow } from "./csv";
@@ -13,6 +14,8 @@ import type { CsvRow } from "./csv";
 export interface OrderImportMessage {
   tenant: TenantEnvelope;
   importId: string;
+  /** The company's plan when the import was started. If it has a smaller one later, the import stops. */
+  plan?: PlanName;
   rows: CsvRow[];
 }
 
@@ -36,7 +39,7 @@ export async function sendRows(queue: ImportQueue, ctx: TenantContext, importId:
   const tenant = tenantEnvelope(ctx);
   const messages: { body: OrderImportMessage }[] = [];
   for (let i = 0; i < rows.length; i += ROWS_PER_MESSAGE) {
-    messages.push({ body: { tenant, importId, rows: rows.slice(i, i + ROWS_PER_MESSAGE) } });
+    messages.push({ body: { tenant, importId, plan: ctx.plan, rows: rows.slice(i, i + ROWS_PER_MESSAGE) } });
   }
   const labels = { "app.request_id": tenant.requestId, "app.org_id": tenant.orgId, "app.import_id": importId, "app.messages": messages.length, "app.rows": rows.length };
   await inSpan("queue send order-imports", labels, () => queue.sendBatch(messages));

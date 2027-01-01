@@ -80,6 +80,7 @@ describe("over MCP", () => {
     submit_draft: {},
     update_company_playbook: { salesTargets: [], productTerms: [], signOffSteps: [] },
     update_company_settings: { currency: "USD" },
+    upgrade_plan: { plan: "pro" },
   };
 
   it("stops EVERY write tool, with a message that says when to try again", async () => {

@@ -3,6 +3,10 @@
 BETTER_AUTH_SECRET=replace-with-a-random-32-byte-secret
 # The key that seals confirmations (src/confirm). Another random value, not the one above.
 CONFIRMATION_SECRET=replace-with-another-random-32-byte-secret
+# Stripe, TEST MODE only (src/billing). Leave these as they are if you don't try
+# payments locally: the server then says that payment isn't set up.
+STRIPE_SECRET_KEY=replace-with-a-restricted-test-key
+STRIPE_WEBHOOK_SECRET=replace-with-the-webhook-signing-secret
 # Local origin of `npm run dev`. Staging and production use the ones in environments.ts.
 BETTER_AUTH_URL=http://localhost:8787
 # The business database (Neon) is NOT set here. The Worker reaches it through

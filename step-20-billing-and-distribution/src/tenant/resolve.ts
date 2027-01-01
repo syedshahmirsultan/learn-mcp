@@ -1,7 +1,7 @@
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { describeError } from "../redact";
 import { roleInCompany } from "../auth/create-auth";
-import { lookupPlacement } from "../db/tenant";
+import { lookUpCompany } from "../db/tenant";
 import type { TenantContext } from "./context";
 
 /** Why a request was refused before MCP ran: the HTTP status and a message for the user. */
@@ -30,13 +30,13 @@ export async function resolveTenant(
   if (!userId || !orgId) {
     return { refusal: { status: 401, message: "This token has no company. Reconnect to choose one." } };
   }
-  // Membership (D1) and placement (the tenants table in Neon) don't depend on
-  // each other, so look both up at once. The placement read is scoped to the
+  // Membership (D1) and the company's placement and plan (Neon) don't depend on
+  // each other, so look both up at once. The read from Neon is scoped to the
   // token's company by row-level security, and is thrown away unless the
   // membership check passes.
-  const [role, placement] = await Promise.all([
+  const [role, company] = await Promise.all([
     roleInCompany(authDb, userId, orgId),
-    lookupPlacement(orgId).catch((err: Error) => err),
+    lookUpCompany(orgId).catch((err: Error) => err),
   ]);
   if (!role) {
     return {
@@ -48,13 +48,15 @@ export async function resolveTenant(
   }
   // Which database the company's data lives in. Only the tenant router reads
   // placement; tools see the same forTenant either way. If it can't be read,
-  // never fall back to the shared tables: say the company is unavailable.
-  if (placement instanceof Error) {
-    console.error("tenant placement lookup failed", { orgId, requestId, error: describeError(placement) });
+  // never fall back to the shared tables: say the company is unavailable. The
+  // same for the plan: without it there is no limit to check.
+  if (company instanceof Error) {
+    console.error("tenant placement lookup failed", { orgId, requestId, error: describeError(company) });
     return { refusal: { status: 503, message: "Your company's data is unavailable right now. Try again shortly." } };
   }
+  const { placement, plan } = company;
   return {
-    ctx: Object.freeze({ orgId, userId, role, tier: placement.tier, placement: Object.freeze(placement), requestId, ...(typeof claims.azp === "string" && { clientId: claims.azp }) }),
+    ctx: Object.freeze({ orgId, userId, role, tier: placement.tier, placement: Object.freeze(placement), plan, requestId, ...(typeof claims.azp === "string" && { clientId: claims.azp }) }),
   };
 }
 

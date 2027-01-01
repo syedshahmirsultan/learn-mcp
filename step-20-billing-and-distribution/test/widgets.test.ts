@@ -40,6 +40,7 @@ const WIDGETS = [
   { tool: "generate_sales_report", name: "task-status" },
   { tool: "start_sales_report", name: "task-status" },
   { tool: "get_report_status", name: "task-status" },
+  { tool: "get_my_plan", name: "plan-usage" },
 ];
 
 describe("tools link to their widgets (MCP Apps)", () => {

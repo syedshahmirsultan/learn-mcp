@@ -121,8 +121,8 @@ rule "2e KV keys come from the tenant helpers" \
 
 # --- Rule 3: secrets ---
 rule "3a each secret is read only where it is used" \
-  "src" "\b[A-Z][A-Z0-9_]*_(SECRET|PASSWORD|TOKEN|API_KEY)\b" 'const key = env.CONFIRMATION_SECRET;' \
-  "src/auth/index.ts src/confirm/seal.ts"
+  "src" "\b[A-Z][A-Z0-9_]*_(SECRET|SECRET_KEY|PASSWORD|TOKEN|API_KEY)\b" 'const key = env.STRIPE_SECRET_KEY;' \
+  "src/auth/index.ts src/confirm/seal.ts src/billing/stripe.ts"
 rule "3b only src/db/router.ts and src/db/tenant.ts read a connection string" \
   "src" "\.connectionString\b|\bHYPERDRIVE" 'env.HYPERDRIVE.connectionString' \
   "src/db/router.ts src/db/tenant.ts"

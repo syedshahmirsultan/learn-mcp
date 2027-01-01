@@ -60,6 +60,9 @@ export default defineConfig({
           // see your real secret.
           BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret-0123",
           CONFIRMATION_SECRET: "test-confirmation-key-test-confirmation-key",
+          // Made up. The tests answer for Stripe themselves (test/stripe.ts).
+          STRIPE_SECRET_KEY: "rk_test_madeup",
+          STRIPE_WEBHOOK_SECRET: "whsec_madeup-for-tests",
           BETTER_AUTH_URL: "http://localhost:8787",
           // Test-only: the OWNER role on the run's own database, for tests
           // that seed data or inspect the schema (test/owner-db.ts). The

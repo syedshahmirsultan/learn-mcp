@@ -22,6 +22,8 @@ import { registerAddToDraft } from "./tools/add-to-draft";
 import { registerViewDraft } from "./tools/view-draft";
 import { registerClearDraft } from "./tools/clear-draft";
 import { registerSubmitDraft } from "./tools/submit-draft";
+import { registerGetMyPlan } from "./tools/get-my-plan";
+import { registerUpgradePlan } from "./tools/upgrade-plan";
 import { registerListMyCompanies } from "./tools/list-my-companies";
 import { registerGetCompanySettings } from "./tools/get-company-settings";
 import { registerUpdateCompanySettings } from "./tools/update-company-settings";
@@ -41,6 +43,7 @@ import { attachEvents } from "./events";
 import { embedderFromEnv } from "./embeddings/embed";
 import { logToolCalls } from "./observe/tool-calls";
 import { auditTools } from "./audit";
+import { countToolCalls } from "./billing/usage";
 import { announceScopes } from "./auth/require-scope";
 import type { TenantContext } from "./tenant";
 
@@ -67,8 +70,11 @@ export function createServer(ctx: TenantContext): McpServer {
   });
 
   // Before the first tool: every call of one registered below is logged and
-  // traced (src/observe), and is in the audit log.
+  // traced (src/observe), is checked against the company's plan and counted
+  // (src/billing/usage.ts), and is in the audit log. In this order, so a call
+  // over the plan's limit is logged but never touches the database again.
   logToolCalls(server, ctx);
+  countToolCalls(server, ctx);
   auditTools(server, ctx);
   announceScopes(server);
   // Each app sees the one report tool that fits it, with or without Tasks.
@@ -138,6 +144,10 @@ export function createServer(ctx: TenantContext): McpServer {
   registerUpdateCompanyPlaybook(server, ctx);
   registerInviteMember(server, ctx);
   registerRemoveMember(server, ctx);
+  // The company's plan. Neither uses up a call. upgrade_plan (admin-only) only
+  // opens Stripe's page: the plan changes when Stripe's webhook says so.
+  registerGetMyPlan(server, ctx);
+  registerUpgradePlan(server, ctx, env.AUTH_DB);
   // Admin-only: add or replace a policy document for search_sales_policy.
   registerAddPolicyDocument(server, ctx, embedder);
 

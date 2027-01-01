@@ -38,6 +38,11 @@ export function supportsForms(call: ServerContext): boolean {
   return elicitation !== undefined && (elicitation.form !== undefined || Object.keys(elicitation).length === 0);
 }
 
+/** Can the client ask the user to open a web page? Unlike forms, it must name this one. */
+export function supportsUrls(call: ServerContext): boolean {
+  return clientCapabilities(call)?.elicitation?.url !== undefined;
+}
+
 function clientCapabilities(call: ServerContext) {
   // The SDK's type for the envelope is empty, so say what we read from it.
   const envelope = call.mcpReq.envelope as { "io.modelcontextprotocol/clientCapabilities"?: { extensions?: Record<string, unknown>; elicitation?: Record<string, unknown> } } | undefined;

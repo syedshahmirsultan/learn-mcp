@@ -1,11 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { needsScope } from "../auth/require-scope";
+import { lookAhead, PlanLimitError, giveBack, takeUsage } from "../billing/usage";
 import { confirmationInput, confirmFirst } from "../confirm";
 import { forTenant } from "../db/tenant";
 import { CsvError, fileHash, MAX_BYTES, MAX_ROWS, parseOrdersCsv, type CsvRow } from "../imports/csv";
 import { IMPORT_ROLE, sendRows, type ImportQueue } from "../imports/queue";
-import { markQueued, startImport } from "../imports/store";
+import { findImportOfFile, markQueued, startImport } from "../imports/store";
 import { requiresRole, type TenantContext } from "../tenant";
 import { guardWrite, logFailure, toolError } from "./errors";
 
@@ -19,7 +20,8 @@ const Output = z.object({
  * Admin-only: starts a bulk import of past orders.
  *
  * 1. Check the file: size, header, quoting (src/imports/csv.ts).
- * 2. Record the import in Neon, for the caller's company.
+ * 2. Record the import in Neon, for the caller's company, and count its rows
+ *    against the plan, under the import's own ID, so a retry never counts twice.
  * 3. Put the rows on the queue, 50 to a message, and mark the import queued.
  * 4. Answer with the import ID. The orders are saved later, by the Worker's
  *    queue consumer.
@@ -43,6 +45,7 @@ export function registerBulkImportOrders(server: McpServer, ctx: TenantContext, 
         "Rows with mistakes (an unknown customer or product, a bad date) fail on their own and don't stop the others. " +
         `At most ${MAX_ROWS} rows and ${MAX_BYTES / 1000} KB per call; split a bigger file. ` +
         "Only call this when the user has given the CSV and clearly asked to import it. Pass their text exactly as given: never invent, correct or leave out rows. " +
+        "Rows count towards the imported rows of the company's plan, also the ones that fail. " +
         "The same file is never imported twice, so if a call fails it is safe to call again with the same text. For one new order, use create_order.",
       inputSchema: z.strictObject({
         csv: z
@@ -76,25 +79,56 @@ export function registerBulkImportOrders(server: McpServer, ctx: TenantContext, 
         throw err;
       }
 
+      const unreachable = (err: unknown) => {
+        logFailure("bulk_import_orders", err);
+        return toolError(
+          "bulk_import_orders could not reach the database just now, so no rows were sent for importing. Wait a moment and call it again with exactly the same CSV: it is safe, the same file is never imported twice. If it keeps failing, tell the user the sales service is unavailable.",
+        );
+      };
+      const hash = await fileHash(csv);
+      // A file we already have was counted the first time, so only a new one is checked against the plan.
+      let usage = "";
+      try {
+        if (!(await forTenant(ctx, (db) => findImportOfFile(db, ctx.orgId, hash), { readOnly: true }))) {
+          const ahead = await lookAhead(ctx, "importedRows", rows.length);
+          if (ahead.refusal !== null) return toolError(ahead.refusal);
+          usage = ahead.line;
+        }
+      } catch (err) {
+        return unreachable(err);
+      }
+
       const priced = rows.filter((r) => r.unit_price).length;
       const dates = rows.map((r) => r.order_date).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
       const message = [
         `Import ${count(rows.length)} from this file. Each valid row becomes one order in your company${dates.length ? `, dated ${dates[0]} to ${dates.at(-1)}` : ""}.`,
         `${count(priced)} set${priced === 1 ? "s" : ""} the price paid. The rest use today's list price.`,
         "No tool can change or remove imported orders. A file that was already imported is not imported again.",
-      ].join("\n");
+        usage,
+      ]
+        .filter(Boolean)
+        .join("\n");
       const stop = await confirmFirst(ctx, call, { tool: "bulk_import_orders", args, message, word: "import" });
       if (stop) return stop;
 
       let started: Awaited<ReturnType<typeof startImport>>;
+      let counted: string | undefined;
       try {
-        const hash = await fileHash(csv);
-        started = await forTenant(ctx, (db) => startImport(db, ctx.orgId, { userId: ctx.userId, fileHash: hash, totalRows: rows.length }));
+        // Recorded and counted, or neither.
+        started = await forTenant(ctx, async (db) => {
+          const found = await startImport(db, ctx.orgId, { userId: ctx.userId, fileHash: hash, totalRows: rows.length });
+          if (found.record.status === "sending" && found.record.created_by === ctx.userId) {
+            const refusal = await takeUsage(ctx, "importedRows", rows.length, found.record.import_id);
+            if (refusal) throw new PlanLimitError(refusal);
+            if (found.isNew) counted = found.record.import_id;
+          }
+          return found;
+        });
       } catch (err) {
-        logFailure("bulk_import_orders", err);
-        return toolError(
-          "bulk_import_orders could not reach the database just now, so no rows were sent for importing. Wait a moment and call it again with exactly the same CSV: it is safe, the same file is never imported twice. If it keeps failing, tell the user the sales service is unavailable.",
-        );
+        if (err instanceof PlanLimitError) return toolError(err.message);
+        // Counted, but perhaps not saved. If it was saved, the next call counts it again.
+        if (counted) await giveBack(ctx, counted);
+        return unreachable(err);
       }
 
       const { record, isNew } = started;

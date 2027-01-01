@@ -7,8 +7,8 @@ export const CONFIRM_SECONDS = 5 * 60;
 
 /** Everything one confirmation is for. It is good for this, and for nothing else. */
 export interface ConfirmationFor {
-  /** "form": the user types a word in the client's form. "token": the two-call fallback. */
-  via: "form" | "token";
+  /** "form": the user types a word in the client's form. "token": the two-call fallback. "url": the user opens a page (openOutside). */
+  via: "form" | "token" | "url";
   /** The company and the user, from the verified token. Never from input. */
   caller: Pick<TenantContext, "orgId" | "userId">;
   tool: string;

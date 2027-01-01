@@ -36,11 +36,13 @@ export async function startImport(
     [orgId, input.userId, input.fileHash, input.totalRows],
   );
   if (inserted.rows[0]) return { record: inserted.rows[0], isNew: true };
-  const existing = await db.query<ImportRecord>(
-    "SELECT import_id, created_by, total_rows, status FROM imports WHERE org_id = $1 AND file_hash = $2",
-    [orgId, input.fileHash],
-  );
-  return { record: existing.rows[0], isNew: false };
+  return { record: (await findImportOfFile(db, orgId, input.fileHash))!, isNew: false };
+}
+
+/** The company's earlier import of this same file, if there is one. */
+export async function findImportOfFile(db: Client, orgId: string, hash: string): Promise<ImportRecord | undefined> {
+  const { rows } = await db.query<ImportRecord>("SELECT import_id, created_by, total_rows, status FROM imports WHERE org_id = $1 AND file_hash = $2", [orgId, hash]);
+  return rows[0];
 }
 
 /** Every message is on the queue. Only from "sending": the consumer may already have refused the import. */

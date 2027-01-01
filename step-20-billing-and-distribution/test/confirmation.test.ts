@@ -6,6 +6,7 @@ import { userState } from "../src/state";
 import { accessTokenFor, signUpTestUser, type TestUser } from "./auth";
 import { withOwnerDb } from "./owner-db";
 import { callConfirmed, callTool, everyTool, rpc } from "./rpc";
+import { setPlan } from "./plans";
 import { seedDemoInto } from "./sales";
 
 // Ask before harm (src/confirm): every destructive or irreversible tool asks
@@ -59,6 +60,8 @@ beforeAll(async () => {
   [ana, bo] = await Promise.all([signUpTestUser("Ana (confirm)"), signUpTestUser("Bo (confirm)")]);
   cy = await join(await signUpTestUser("Cy (confirm)"), ana, "admin");
   anaInB = await join(ana, bo, "admin");
+  // On Pro, one report year is a tenth of the month: enough to be asked.
+  await setPlan(ana.orgId, "pro");
   await seedDemoInto(ana.orgId);
 }, 600_000);
 
@@ -274,12 +277,14 @@ describe("every destructive or irreversible tool", () => {
     bulk_import_orders: [
       { csv: "order_date,customer_email,product,quantity,unit_price\n2025-11-03,ayesha@khanstationers.pk,Green Tea (100 bags),1,5\n2025-12-01,ayesha@khanstationers.pk,Green Tea (100 bags),1," },
       "import",
-      /Import 2 rows[\s\S]*2025-11-03 to 2025-12-01[\s\S]*1 row sets the price/,
+      /Import 2 rows[\s\S]*2025-11-03 to 2025-12-01[\s\S]*1 row sets the price[\s\S]*uses 2 imported rows, less than 1% of your company's 5,000/,
     ],
     clear_draft: [{}, "clear", /can't be brought back[\s\S]*3 x Green Tea/],
     create_order: [ORDER, "record", /new order for Ayesha Khan \(ayesha@khanstationers\.pk\)[\s\S]*2 x Green Tea[\s\S]*Total: [\d,]+[\s\S]*No tool can/],
     invite_member: [{ email: "new.admin@example.com", role: "admin" }, "new.admin@example.com", /as an ADMIN[\s\S]*remove members, including you/],
     remove_member: [{ email: cyEmail }, cyEmail, /\(admin\) from your company[\s\S]*lose access at once/],
+    generate_sales_report: [{ year: 2025 }, "report", /sales report for 2025[\s\S]*uses 1 report year, 10% of your company's 10 a month on the Pro plan. 9 will be left/],
+    start_sales_report: [{ year: 2025 }, "report", /sales report for 2025[\s\S]*uses 1 report year, 10%/],
     submit_draft: [{}, "submit", /draft as a real order for Ayesha Khan[\s\S]*3 x Green Tea/],
     update_company_playbook: [{ ...PLAYBOOK, salesTargets: ["Sell more paper"] }, "replace", /Removed:\n- Sell more tea\nAdded:\n- Sell more paper/],
     update_company_settings: [CHANGE, "change", /PKR becomes USD/],

@@ -29,8 +29,9 @@ describe("row-level security is on, forced, and the same on every company table"
     );
     // 10 sales and staging tables, plus tenants (0008), company_settings (0010),
     // policy_documents and policy_passages (0011), company_playbook (0013), imports (0015), import_rows (0016)
-    // sales_reports (0017), event_outbox (0019) and audit_log (0021).
-    expect(rows.length).toBe(20);
+    // sales_reports (0017), event_outbox (0019), audit_log (0021), and
+    // company_plans, checkout_sessions and stripe_events (0022).
+    expect(rows.length).toBe(23);
     for (const r of rows) {
       expect({ table: r.table, enabled: r.enabled, forced: r.forced }).toEqual({ table: r.table, enabled: true, forced: true });
       // Exactly one policy, for every command and every role, with the same
@@ -42,17 +43,23 @@ describe("row-level security is on, forced, and the same on every company table"
 });
 
 describe("what row-level security doesn't cover (lesson 19.10)", () => {
-  it("the connector can run no SECURITY DEFINER function (it would run as its owner, skipping RLS)", async () => {
+  it("the connector can run two SECURITY DEFINER functions only (they run as their owner, skipping RLS): the webhook's lookup", async () => {
     const { rows } = await withDb(env.HYPERDRIVE.connectionString, (db) =>
       db.query(
-        `SELECT p.oid::regprocedure::text AS fn
+        `SELECT p.oid::regprocedure::text AS fn, pg_get_function_result(p.oid) AS returns, p.proconfig AS config
            FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
           WHERE p.prosecdef
             AND n.nspname NOT IN ('pg_catalog', 'information_schema')
-            AND has_function_privilege(current_user, p.oid, 'EXECUTE')`,
+            AND has_function_privilege(current_user, p.oid, 'EXECUTE')
+          ORDER BY 1`,
       ),
     );
-    expect(rows).toEqual([]);
+    // Each takes one ID and returns one text, the company (migration 0022). Any other is a hole.
+    const config = ["search_path=pg_catalog, pg_temp"];
+    expect(rows).toEqual([
+      { fn: "company_of_checkout_session(text)", returns: "text", config },
+      { fn: "company_of_subscription(text)", returns: "text", config },
+    ]);
   });
 
   it("the connector can read no view unless it is security_invoker, and no materialized view", async () => {

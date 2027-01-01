@@ -29,6 +29,7 @@ export const WIDGETS: Record<string, WidgetText> = {
   "answer-table": { title: "Answer table", part: "table", shows: "Shows the answer to one fixed business question, such as which customers stopped ordering. Comes with answer_business_question." },
   "draft-summary": { title: "Draft order", part: "form", shows: "Shows the user's draft order to check, and calls submit_draft when the user submits it. Comes with view_draft." },
   "import-status": { title: "Import status", part: "report", shows: "Shows how far an import of past orders is, and which rows failed and why. Comes with get_import_status." },
+  "plan-usage": { title: "Plan and usage", part: "kpi", shows: "Shows the company's plan and how much of this month's limits is used. Comes with get_my_plan." },
   "orders-table": { title: "Orders table", part: "table", shows: "Shows individual orders (date, customer, products, total) with Load more. Comes with list_orders." },
   "sales-chart": { title: "Sales chart", part: "chart", shows: "Shows revenue by month, product or customer. Comes with get_sales_summary." },
   "order-form": { title: "Order form", part: "form", shows: "Takes a new order (customer, products, quantities) and calls create_order when the user submits it. Comes with open_order_form." },

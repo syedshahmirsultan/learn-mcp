@@ -67,10 +67,17 @@ describe("KV keys", () => {
   });
 });
 
+/** Tables that the tools' role may not read at all, not even its own company's rows (migration 0022). */
+const UNREADABLE = ["public.stripe_events"];
+
 describe("a query with its WHERE clause removed", () => {
   it("in B's dedicated database, A's transaction sees none of B's rows in any table", async () => {
     const { a, b } = await companies();
     for (const table of await companyTables("enterprise")) {
+      if (UNREADABLE.includes(table)) {
+        await expect(forTenant({ orgId: a.admin.orgId, placement: DEDICATED }, (db) => db.query(`SELECT 1 FROM ${table}`)), table).rejects.toThrow("permission denied");
+        continue;
+      }
       // A routed to B's database (as if the router had a bug), no WHERE at all.
       const seen = await forTenant({ orgId: a.admin.orgId, placement: DEDICATED }, async (db) =>
         (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n,
@@ -87,6 +94,10 @@ describe("a query with its WHERE clause removed", () => {
   it("in the shared database, A sees only its own rows, though other companies' rows sit in the same tables", async () => {
     const { a } = await companies();
     for (const table of await companyTables("shared")) {
+      if (UNREADABLE.includes(table)) {
+        await expect(forTenant({ orgId: a.admin.orgId, placement: SHARED }, (db) => db.query(`SELECT 1 FROM ${table}`)), table).rejects.toThrow("permission denied");
+        continue;
+      }
       const others = await forTenant({ orgId: a.admin.orgId, placement: SHARED }, async (db) =>
         (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE org_id <> $1`, [a.admin.orgId])).rows[0].n,
       );

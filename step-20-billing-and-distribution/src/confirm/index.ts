@@ -1,7 +1,8 @@
 import { acceptedContent, inputRequired, inputResponse, type ServerContext } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { userState } from "../state";
-import { supportsForms } from "../tasks";
+import { supportsForms, supportsUrls } from "../tasks";
+import { errorText } from "../redact";
 import type { TenantContext } from "../tenant";
 import { toolError } from "../tools/errors";
 import { CONFIRM_SECONDS, sealFor, type Sealed } from "./seal";
@@ -137,6 +138,57 @@ export async function confirmFirst(ctx: TenantContext, call: ServerContext, { to
     return refuse("this confirmation was already used, and each one works once. Check first whether the change was already made.");
   }
   return null;
+}
+
+/** The link's key in inputRequests. */
+export const OPEN_KEY = "open-page";
+
+interface Outside {
+  tool: string;
+  args: object;
+  /** What the page is for, shown by the app beside the address. */
+  message: string;
+  /** Makes the address. Only called for an app that can open it, and never on the second call. */
+  makeUrl: () => Promise<string>;
+}
+
+/**
+ * Sends the user to a page outside the chat, such as a payment page
+ * (elicitation in URL mode), with the same sealed requestState as confirmFirst:
+ *
+ *   1. The tool answers input_required with the address. The app shows it and
+ *      asks the user whether to open it.
+ *   2. The app sends the same call again with their answer and the state.
+ *
+ * "opened" means only that the user agreed to open the page. What they did there
+ * the app doesn't know, and neither do we: the tool must look it up itself. That
+ * is also why this state may be used twice: it changes nothing.
+ */
+export async function openOutside(
+  ctx: TenantContext,
+  call: ServerContext,
+  { tool, args, message, makeUrl }: Outside,
+): Promise<{ status: "unsupported" } | { status: "opened" } | { status: "stop"; answer: ReturnType<typeof inputRequired> | ReturnType<typeof toolError> }> {
+  if (!supportsUrls(call)) return { status: "unsupported" };
+  const { seal, open } = sealFor({ via: "url", caller: ctx, tool, args });
+  const stop = (why: string) => ({ status: "stop" as const, answer: toolError(why) });
+
+  const answer = inputResponse(call.mcpReq.inputResponses, OPEN_KEY);
+  const state: unknown = call.mcpReq.requestState();
+  if (state === undefined && answer.kind === "missing") {
+    const url = await makeUrl();
+    const requestState = await seal({ id: crypto.randomUUID(), shown: await sha256(message) }, call);
+    return { status: "stop", answer: inputRequired({ inputRequests: { [OPEN_KEY]: inputRequired.elicitUrl({ message, url }) }, requestState }) };
+  }
+  try {
+    if (typeof state !== "string") throw new Error("malformed");
+    await open(state, call);
+  } catch (err) {
+    console.warn("answer about a page refused", { orgId: ctx.orgId, tool, reason: errorText(err), requestId: ctx.requestId });
+    return stop(`${tool} did nothing: this answer is too old, or isn't for this user, company, tool and arguments. Call ${tool} again for a new link, and only if the user still wants this.`);
+  }
+  if (answer.kind === "elicit" && answer.action === "accept") return { status: "opened" };
+  return stop(`The user did not open the page, so nothing was changed. Don't call ${tool} again unless they ask you to.`);
 }
 
 function form(message: string, word: string, requestState: string) {

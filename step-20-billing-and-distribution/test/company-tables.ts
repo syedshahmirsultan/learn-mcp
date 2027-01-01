@@ -21,6 +21,6 @@ export const SALES_TABLES = [
   "policy_passages",
 ];
 
-/** How the company works: settings, imports, reports, events and the log. test/operations-matrix.test.ts. */
-export const OPERATIONS_TABLES = ["tenants", "company_settings", "company_playbook", "imports", "import_rows", "sales_reports", "event_outbox", "audit_log"] as const;
+/** How the company works: settings, imports, reports, events, the log and its plan. test/operations-matrix.test.ts. */
+export const OPERATIONS_TABLES = ["tenants", "company_settings", "company_playbook", "imports", "import_rows", "sales_reports", "event_outbox", "audit_log", "company_plans", "checkout_sessions", "stripe_events"] as const;
 export type OperationsTable = (typeof OPERATIONS_TABLES)[number];

@@ -197,7 +197,9 @@ describe("an instruction written by an outsider", { timeout: 300_000 }, () => {
     const { tools } = (await everyTool(ana.token));
     const silent = tools.filter((t: any) => !t.annotations.readOnlyHint && !t.inputSchema.properties?.confirmation_token).map((t: any) => t.name);
     // A draft records nothing until its user confirms it, and a report only
-    // adds up the company's own orders for the person who asked.
-    expect(silent.sort()).toEqual(["add_to_draft", "generate_sales_report", "start_sales_report"]);
+    // adds up the company's own orders for the person who asked (it asks only
+    // when it uses a large share of the plan). upgrade_plan gives the user a page
+    // to open, where only they can pay.
+    expect(silent.sort()).toEqual(["add_to_draft", "upgrade_plan"]);
   });
 });

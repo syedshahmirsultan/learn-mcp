@@ -17,9 +17,9 @@ failed=0
 bad=$(printf '%s\n' "$files" | grep -E '(^|/)(\.env|\.dev\.vars|hyperdrive\.json)' | grep -vE '\.example$')
 if [ -n "$bad" ]; then echo "FAIL  these files hold secrets and must stay out of git:"; printf '      %s\n' $bad; failed=1; fi
 
-# Neon password, Neon API key, Anthropic key, Stripe key, private key, and a
+# Neon password, Neon API key, Anthropic key, Stripe keys, private key, and a
 # Neon address that carries a password.
-pattern='npg_[A-Za-z0-9]{10,}|napi_[a-z0-9]{40,}|sk-ant-[A-Za-z0-9_-]{20,}|sk_(live|test)_[A-Za-z0-9]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|postgres(ql)?://[^:@/ ]+:[^@/ $]+@ep-'
+pattern='npg_[A-Za-z0-9]{10,}|napi_[a-z0-9]{40,}|sk-ant-[A-Za-z0-9_-]{20,}|[sr]k_(live|test)_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9]{32}|-----BEGIN [A-Z ]*PRIVATE KEY-----|postgres(ql)?://[^:@/ ]+:[^@/ $]+@ep-'
 # The check must find its own example, or it can't be trusted.
 printf 'postgresql://user:pass@%s\n' "ep-example" | grep -qE -e "$pattern" || { echo "FAIL  the search is broken"; exit 2; }
 hits=$(printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 grep -nIE -e "$pattern" -- /dev/null 2>/dev/null | cut -d: -f1,2)

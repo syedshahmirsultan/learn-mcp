@@ -14,6 +14,7 @@ import type { TenantEnvelope } from "./context";
  *   event-publisher  reads the event outbox, to pass events on
  *   import-closer    records rows that could not be imported as failed
  *   report-closer    ends a report that expired or broke
+ *   billing          saves the plan that Stripe says a company has (migration 0022)
  *
  * None of them can read or save an order. forService (src/db/tenant.ts) is the
  * only way to act as one, and still for one company at a time.
@@ -22,6 +23,7 @@ export const SERVICE_ROLES = {
   "event-publisher": "stockroom_event_publisher",
   "import-closer": "stockroom_import_closer",
   "report-closer": "stockroom_report_closer",
+  billing: "stockroom_billing",
 } as const;
 export type ServiceName = keyof typeof SERVICE_ROLES;
 

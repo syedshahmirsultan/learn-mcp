@@ -239,6 +239,18 @@ export async function expireReport(db: Client, orgId: string, reportId: string, 
 
 // --- For the tools (start_sales_report, get_report_status) ----------------
 
+/** The report this user already has in progress for these years. */
+export async function findOpenReport(db: Client, orgId: string, userId: string, year: number, throughYear = year): Promise<ReportRow | undefined> {
+  const { rows } = await db.query<ReportRow>(
+    `SELECT * FROM sales_reports
+      WHERE org_id = $1 AND started_by = $2 AND year = $3 AND COALESCE(through_year, year) = $4
+        AND status IN ('queued', 'running', 'awaiting_confirmation')
+      ORDER BY created_at DESC LIMIT 1`,
+    [orgId, userId, year, throughYear],
+  );
+  return rows[0];
+}
+
 /**
  * Starts a report for this user and these years, or finds the one already being
  * worked on. The advisory lock (per company and user) makes two calls at once
@@ -253,14 +265,8 @@ export async function startOrFindReport(
   throughYear = year,
 ): Promise<{ row: ReportRow; isNew: boolean }> {
   await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 13))", [`${orgId}:${userId}`]);
-  const open = await db.query<ReportRow>(
-    `SELECT * FROM sales_reports
-      WHERE org_id = $1 AND started_by = $2 AND year = $3 AND COALESCE(through_year, year) = $4
-        AND status IN ('queued', 'running', 'awaiting_confirmation')
-      ORDER BY created_at DESC LIMIT 1`,
-    [orgId, userId, year, throughYear],
-  );
-  if (open.rows[0]) return { row: open.rows[0], isNew: false };
+  const open = await findOpenReport(db, orgId, userId, year, throughYear);
+  if (open) return { row: open, isNew: false };
   const { rows } = await db.query<ReportRow>(
     "INSERT INTO sales_reports (org_id, report_id, started_by, year, through_year) VALUES ($1, gen_random_uuid(), $2, $3, NULLIF($4::int, $3::int)) RETURNING *",
     [orgId, userId, year, throughYear],

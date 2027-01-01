@@ -37,7 +37,7 @@ Every tool call writes one line (`src/observe/tool-calls.ts`):
 | `ok` | Done | none |
 | `asked` | Nothing happened yet, the user was asked to confirm | none |
 | `forbidden` | Not allowed | `role` or `missing_scope` |
-| `rate_limited` | Too many calls in a minute | `rate_limit` |
+| `rate_limited` | Too many calls in a minute, or the company has used up its plan for the month | `rate_limit`, `plan_limit` |
 | `tool_error` | The tool works and said no | `invalid_input`, `refused`, `unknown_tool` |
 | `error` | **The server failed. Look into it** | `postgres_` and its code, `timeout`, `ECONNREFUSED`, `TypeError`, `invalid_output` ... |
 
