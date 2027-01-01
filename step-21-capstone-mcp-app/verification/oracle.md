@@ -8,11 +8,11 @@ In the client's own words, copied from [CLIENT.md](../CLIENT.md), section 5.
 
 | # | The client's words | Cases below |
 | --- | --- | --- |
-| 1 | | |
-| 2 | | |
-| 3 | | |
-| 4 | | |
-| 5 | | |
+| 1 | "Make sure stock value at cost" | |
+| 2 | "Stock value at cost, open orders, late orders, and low items" | |
+| 3 | "Both" (asked: a late order, or something not counted lately?) | |
+| 4 | "Clearly tells that it found nothing, with a clear thing that it's not there or something like that. That clearly communicates the message, so I can save my time." | |
+| 5 | "My data must never be shared with someone else, and someone else's data should never be merged into my data, so it creates confusion in my system and wastes my time." | |
 
 ## The two test users
 

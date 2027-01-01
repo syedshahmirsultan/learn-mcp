@@ -1,6 +1,6 @@
 # The client: Stockroom Inventory
 
-**Status: DRAFT, 2 January 2027. The interview is done. The demo and the acceptance tests haven't happened yet.**
+**Status: DRAFT, 2 January 2027. The interview and the demo are done. Four of the five acceptance tests passed, and the fifth isn't finished.**
 
 **Who the client is: Muhammad played the shopkeeper,** because no shopkeeper or classmate was available. The answers are about a shop that Muhammad knows, but the real shopkeeper hasn't confirmed any of them. So they can guide the design, but they don't prove that anybody would buy this.
 
@@ -8,7 +8,7 @@ Sections 2 and 3 are proposals that the interview may change. An empty cell mean
 
 - **Client:** a retail shop with two people. (This file is public. Write the shop's name, a person's name or a phone number here only if they agree.)
 - **Real business or a classmate playing one:** played by Muhammad
-- **Interview on:** 2 January 2027, in writing, **demo on:** `________`
+- **Interview on:** 2 January 2027, in writing, **demo on:** 2 January 2027
 
 ## 1. Discovery
 
@@ -136,9 +136,9 @@ The full reasoning, with sources, is in [NOTES.md](NOTES.md), Part 4. At $1 = PK
 
 | | The client's answer |
 | --- | --- |
-| What they said when they heard the price | |
+| What they said when they heard the price | "1,400" |
 | What they would compare it with | |
-| Agreed price, or why not | |
+| Agreed price, or why not | PKR 1,400 a month, as we understand it. Nothing was said about the PKR 5,000 for the set-up |
 
 ## 4. The live demo
 
@@ -146,20 +146,20 @@ Use the three-minute script in [NOTES.md](NOTES.md), Part 4, on staging, with th
 
 | | Notes |
 | --- | --- |
-| Date, who was there, which app and device | |
+| Date, who was there, which app and device | 2 January 2027. Muhammad, as the shopkeeper, on a laptop, in Claude and ChatGPT, with a made-up shop of 5 products |
 | Their first question or their first sentence | |
 | What they typed first, in their own words | |
-| Where they stopped, or asked for help | |
-| What they liked, in their words | |
-| What they didn't like or didn't believe, in their words | |
-| What they asked for that isn't there | |
+| Where they stopped, or asked for help | *Seen by us:* the first count wasn't saved, because neither app had the permission to record stock yet. And after the second count, the table on the screen still showed 0, because it had opened just before the count was saved |
+| What they liked, in their words | "I like that I don't need to install another app. I can use this with my Claude and ChatGPT." |
+| What they didn't like or didn't believe, in their words | No clear complaint. "The time that you are confused is not the time that you are going to learn. I am repeating this to myself." |
+| What they asked for that isn't there | That it "doesn't require my input", and "can operate on its own without me needing, like it can see the environment" |
 | Would they use it next week? What did they say exactly? | |
 
 | Feedback | What we do about it | Why |
 | --- | --- | --- |
-| | | |
-| | | |
-| | | |
+| It should work without my input, and see the shop by itself | Nothing now. The weekly count stays (our suggestion) | It can't see a shelf. That needs a till, a scanner or a camera, and the proposal leaves those out. It is the clearest wish for a later version |
+| The table showed 0 right after a count | Nothing before the submission. Later: say in the answer that an open table is older than the count (our suggestion) | The count was saved correctly, but the screen looked as if it wasn't |
+| The first count was refused | Allow "Record stock" when the app asks. Say so at the set-up visit (our suggestion) | An app gets only the permissions that the owner allows |
 
 ## 5. Five acceptance tests
 
@@ -171,14 +171,16 @@ Together, the five should bring up these kinds of questions, because the answers
 
 | # | In the client's words | We agree that it passed when | Passed or failed | On, and what happened |
 | --- | --- | --- | --- | --- |
-| 1 | | | | |
-| 2 | | | | |
-| 3 | | | | |
-| 4 | | | | |
-| 5 | | | | |
+| 1 | "Make sure stock value at cost" | The stock value on the dashboard is the same as the amount that the client worked out by hand | Passed | 2 January 2027, production, Claude and ChatGPT. The dashboard said PKR 25,470 |
+| 2 | "Stock value at cost, open orders, late orders, and low items" | The dashboard shows these four figures together, and each is right | Passed | 2 January 2027, production, Claude and ChatGPT. 0 open orders, 0 late orders, 3 low items of 5 |
+| 3 | "Both" (asked: a late order, or something not counted lately?) | It names an order that is late, and a product that nobody counted in 7 days. When there are none, it says 0 | Passed, for a shop with nothing late | 2 January 2027, production, Claude and ChatGPT. Both figures said 0. A shop with a late order wasn't tried |
+| 4 | "Clearly tells that it found nothing, with a clear thing that it's not there or something like that. That clearly communicates the message, so I can save my time." | Asked for a product that the shop doesn't have, it says so in words, and shows no other product in its place | Passed | 2 January 2027, production, Claude. Asked for umbrellas, which the shop doesn't have |
+| 5 | "My data must never be shared with someone else, and someone else's data should never be merged into my data, so it creates confusion in my system and wastes my time." | A count changed in one company changes nothing in the other, and a question about another shop's stock shows none of it |  | 2 January 2027, production. Shampoo was counted as 7 in the second company, and the database still has 30 in the first. The client hasn't asked the first company's app since then |
+
+The first column is the client's own answer, of 2 January 2027. We proposed when each one counts as passed. The client tried them on 2 January and said "All the past", which we read as "all passed".
 
 **How the client tries them:** the client types, on their own device, without help. One try counts. A test that failed stays "failed" with its date. After a fix, add a second line with the new result.
 
-**Where:** on staging, with a made-up shop. The client's real stock goes only into production, after the production deploy.
+**Where:** planned on staging. Tried on production instead, in two made-up shops, because those were ready.
 
 **Signed off by the client:** `________`, on `________`

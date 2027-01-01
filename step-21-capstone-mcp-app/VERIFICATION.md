@@ -1,6 +1,6 @@
 # Verification: Stockroom Inventory, DRAFT, no commit yet
 
-**Status: drafted on 1 January 2027. Nothing below counts until it ran on the commit that is tagged.** Staging has been live since 1 January 2027, from code that isn't committed yet. Levels 3 and 4 have not started. The four levels: [Agentic Application Verification](../docs/agentic-app-verification.md).
+**Status: drafted on 1 January 2027. Nothing below counts until it ran on the commit that is tagged.** Staging has been live since 1 January 2027, and production since 2 January 2027. Levels 3 and 4 have not started. The four levels: [Agentic Application Verification](../docs/agentic-app-verification.md).
 
 Commit: `________`. Server: staging, `https://learn-mcp-step-21-staging.syedshahmirsultan2.workers.dev/mcp`
 
@@ -31,5 +31,5 @@ Nothing yet on a commit.
 ## What this does not prove
 
 - Everything runs with made-up companies of 6 and 9 products, and a few users. It says nothing about thousands of products, or about many people at once.
-- Payments: Stripe isn't connected yet (instruction 8). The tests answer for Stripe themselves.
+- Payments: Stripe runs in test mode only, and the tests answer for Stripe themselves. One test payment on staging, on 2 January 2027, moved a company to Pro. Cancelling wasn't tried.
 - No real shop has used it.

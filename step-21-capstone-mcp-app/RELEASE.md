@@ -116,7 +116,7 @@ In this order. Type every secret value in your own terminal or on the site itsel
 | 4 | The first staging deploy, with that file: `npm run deploy:staging -- --secrets-file .dev.vars.first-deploy-staging`. Then `npm run smoke -- staging` | Claude, after your yes | 1 January 2027, version `502709f0`. Since 2 January `f0d81c03`, with the new prices |
 | 5 | The test users and companies, and the sample data ([evals/README.md](evals/README.md)) | You, and Claude loads the data | |
 | 5b | Stripe, in test mode: section 9 | You, and Claude deploys | Staging: done, 2 January 2027. A test payment changed the plan to Pro. Cancelling not tried yet |
-| 6 | Sections 2 and 3 of this page, then the same three steps for production, with a file of its own and **new** secret values | You and Claude | |
+| 6 | Sections 2 and 3 of this page, then the same three steps for production, with a file of its own and **new** secret values | You and Claude | First deploy: 2 January 2027, version `9591fdf6`, commit `3878c57`, after your yes. Section 2 was not done first, because no real shop uses it yet |
 | 7 | Two Cloudflare API tokens, for CI: the role **Workers Editor** on `learn-mcp-step-21-staging` only, and on `learn-mcp-step-21` only | You | |
 | 8 | GitHub, **Settings > Environments**: `step-21-staging` and `step-21-production`, each limited to the branch `main`, each with its own `CLOUDFLARE_API_TOKEN`. On `step-21-production`, add yourself under **Required reviewers**, and leave "Prevent self-review" off | You | |
 | 9 | `NEON_API_KEY` and `NEON_PROJECT_ID` are repository secrets already, from step 17, if CI for step 20 passes | You | |

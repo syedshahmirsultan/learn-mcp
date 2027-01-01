@@ -1,4 +1,4 @@
-Live server: not deployed yet (planned: https://learn-mcp-step-21.syedshahmirsultan2.workers.dev/mcp)
+Live server: https://learn-mcp-step-21.syedshahmirsultan2.workers.dev/mcp
 
 Demo video (up to three minutes): https://www.loom.com/share/393bd86b442440d78916783f5b4929c2
 
@@ -356,6 +356,12 @@ This leaves out our own time, which is the real cost. Twenty shops on Pro bring 
 **What would change it:** the shopkeeper's real loss, how much they keep of a sale, their answer to this price, the calls that a real shop uses in its first month, and a payment provider for Pakistan with other fees. The shop also needs Claude or ChatGPT. Claude's free plan allows [one custom connector](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp), which is enough to start.
 
 Read on 1 January 2027: [Stripe's fees](https://stripe.com/pricing) and [its subscription fee](https://stripe.com/billing/pricing), [Cloudflare](https://developers.cloudflare.com/workers/platform/pricing/), [Neon](https://neon.com/docs/introduction/plans), and the [dollar rate](https://www.pakistantimes.com/currency-rates/usd-to-pkr/) of 30 December 2026.
+
+## What I would sell first
+
+My answer to [Sell the work, not the software](https://agentfactory.panaversity.org/from-skills-to-income/sell-the-work-not-the-software/), in my own words:
+
+I don't know about any other field except software development, so I will build workers in it, and I will sell them to companies that are providing services. Basically, my workers will do the end-to-end thing, not just like you need to give them a description and they will do everything and make. This is my idea, and honestly, I'm not sure right now at what price, but I think it would be around more than $100 per outcome, like of working as a software engineer for a month or something like that.
 
 ## Reflection
 
