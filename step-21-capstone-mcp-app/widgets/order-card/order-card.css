@@ -1,0 +1,5 @@
+/* The order's details. Everything else is in parts/parts.css. */
+.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 14px; margin: 4px 0 10px; }
+.facts dt { color: var(--w-text-muted); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.summary { white-space: pre-line; }

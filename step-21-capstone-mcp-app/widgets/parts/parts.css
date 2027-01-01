@@ -1,0 +1,119 @@
+/* The look of the five parts. Every colour, font and radius is a variable from
+   shared/theme.css, so all of them follow the host, light or dark. */
+.part { padding: 4px 2px 8px; }
+.part p { overflow-wrap: anywhere; }
+.part-title { margin: 0 0 4px; font-size: inherit; overflow-wrap: anywhere; font-weight: var(--font-weight-semibold, 600); }
+.part-note { margin: 2px 0 10px; }
+.part .part { padding: 12px 0 0; }
+
+/* KPI card */
+.kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 4px 0; }
+.kpi { min-width: 0; padding: 10px 12px; border: 1px solid var(--w-border); border-radius: var(--w-radius); }
+.kpi p { margin: 0; overflow-wrap: anywhere; }
+.kpi-title { color: var(--w-text-muted); }
+.kpi-value { font-size: 1.4em; font-variant-numeric: tabular-nums; }
+.kpi-foot { font-size: 0.9em; }
+
+/* Chart */
+.chart-svg { width: 100%; height: auto; display: block; }
+.chart-svg .bar { fill: var(--w-accent); }
+.chart-svg .axis { stroke: var(--w-border); }
+.chart-svg .value, .chart-svg .label { fill: var(--w-text-muted); font-size: 11px; font-family: var(--w-font); }
+.rank { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px 10px; grid-template-columns: minmax(90px, 34%) 1fr auto; }
+/* Every row uses the list's own columns, so all bars start and end at the same place and can be compared. */
+.rank li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+.rank-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank-track { height: 14px; background: var(--w-bg-alt); border-radius: var(--w-radius); overflow: hidden; }
+.rank-bar { display: block; height: 100%; background: var(--w-accent); border-radius: var(--w-radius); }
+.rank-value { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--w-text-muted); }
+
+/* Table. A long one scrolls inside the widget instead of growing the chat forever. */
+.table-scroll { max-height: 420px; overflow: auto; border: 1px solid var(--w-border); border-radius: var(--w-radius); margin-bottom: 8px; }
+.part table { width: 100%; border-collapse: collapse; }
+.part th, .part td { padding: 6px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--w-border); }
+.part th {
+  position: sticky;
+  top: 0;
+  background: var(--w-bg-alt);
+  color: var(--w-text-muted);
+  font-weight: var(--font-weight-semibold, 600);
+  white-space: nowrap;
+}
+.part tbody tr:last-child td { border-bottom: none; }
+.part .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.part .nowrap { white-space: nowrap; }
+/* A very long name takes three lines at most. The whole of it is in the cell's title. */
+.part .cell { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; min-width: 60px; }
+/* Takes the width the other columns leave, and shortens its text, so that the last column is never pushed out of sight. */
+.part .fill { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Phones and narrow chat panes: keep the columns that matter. */
+@media (max-width: 640px) { .hide-narrow { display: none; } }
+@media (max-width: 460px) {
+  .hide-phone { display: none; }
+  .part th, .part td { padding: 6px; }
+}
+
+/* The search above a table */
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.filters input[type="search"] { font: inherit; color: var(--w-text); background: var(--w-bg); border: 1px solid var(--w-border); border-radius: var(--w-radius); padding: 6px 8px; flex: 1 1 140px; min-width: 0; }
+.filters input[type="search"]:focus { outline: 2px solid var(--w-accent); outline-offset: 1px; }
+.notice { padding: 6px 10px; border-left: 3px solid var(--w-accent); background: var(--w-bg-alt); }
+
+/* The buttons under a screen's tables and charts */
+.part-stock > button, .part-dashboard > .actions { margin-top: 12px; }
+
+/* Form */
+.form { padding: 4px 2px 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+/* A long word, such as an address in an error, wraps instead of making the form wider than its frame. */
+.form p { margin: 0; overflow-wrap: anywhere; }
+.form ul { margin: 0; }
+.field { display: grid; gap: 4px; }
+.field > span { color: var(--w-text-muted); }
+.form select, .form input {
+  font: inherit;
+  color: var(--w-text);
+  background: var(--w-bg);
+  border: 1px solid var(--w-border);
+  border-radius: var(--w-radius);
+  padding: 6px 8px;
+  min-width: 0;
+}
+.form select:focus, .form input:focus { outline: 2px solid var(--w-accent); outline-offset: 1px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+button.primary { justify-self: start; background: var(--w-accent); color: var(--w-on-accent); border-color: transparent; }
+
+/* Report */
+.badge {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--w-border);
+  border-radius: 999px;
+  color: var(--w-text-muted);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.report-note { margin: 10px 0 0; }
+.report-foot { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0 0; }
+.stages { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 10px; }
+.stages li { display: grid; grid-template-columns: 18px 1fr; gap: 10px; }
+.stages .later { color: var(--w-text-muted); }
+.dot {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border: 2px solid var(--w-border);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  line-height: 1;
+}
+.done .dot { background: var(--w-accent); border-color: var(--w-accent); color: var(--w-bg); }
+.now .dot { border-color: var(--w-accent); animation: pulse 1.6s ease-in-out infinite; }
+.track { display: block; height: 6px; margin-top: 6px; background: var(--w-bg-alt); border-radius: 3px; overflow: hidden; }
+.track span { display: block; height: 100%; background: var(--w-accent); transition: width 0.4s; }
+@keyframes pulse { 50% { opacity: 0.4; } }
+@media (prefers-reduced-motion: reduce) {
+  .now .dot { animation: none; }
+  .track span { transition: none; }
+}

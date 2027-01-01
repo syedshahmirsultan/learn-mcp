@@ -1,0 +1,8 @@
+{
+  "about": "The oracle's cases for npm run oracle (scripts/oracle.ts). The owner chooses them from the client's acceptance tests and works out every answer without the server: see oracle.md. Claude copies them here unchanged.",
+  "users": {
+    "staging": { "A": { "orgId": "" }, "B": { "orgId": "" } },
+    "production": { "A": { "orgId": "" }, "B": { "orgId": "" } }
+  },
+  "cases": []
+}
