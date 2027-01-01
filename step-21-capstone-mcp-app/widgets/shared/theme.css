@@ -1,0 +1,48 @@
+/*
+ * Shared look for every widget. Colours, fonts and radii come from the HOST
+ * (Claude, ChatGPT, ...) as standard MCP Apps CSS variables, applied by
+ * useHostStyles(). The values after each comma are fallbacks for a host that
+ * sends none, with a dark set for prefers-color-scheme / data-theme="dark".
+ */
+:root {
+  color-scheme: light dark;
+  --w-bg: var(--color-background-primary, #ffffff);
+  --w-bg-alt: var(--color-background-secondary, #f5f5f4);
+  --w-text: var(--color-text-primary, #1c1917);
+  --w-text-muted: var(--color-text-secondary, #57534e);
+  --w-border: var(--color-border-primary, #e7e5e4);
+  --w-accent: var(--color-ring-primary, #2563eb);
+  --w-danger: var(--color-text-danger, #b91c1c);
+  --w-radius: var(--border-radius-md, 8px);
+  --w-font: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+  --w-font-size: var(--font-text-sm-size, 14px);
+}
+:root[data-theme="dark"] {
+  --w-bg: var(--color-background-primary, #1c1917);
+  --w-bg-alt: var(--color-background-secondary, #292524);
+  --w-text: var(--color-text-primary, #fafaf9);
+  --w-text-muted: var(--color-text-secondary, #a8a29e);
+  --w-border: var(--color-border-primary, #44403c);
+  --w-accent: var(--color-ring-primary, #60a5fa);
+  --w-danger: var(--color-text-danger, #f87171);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  /* Transparent, so the widget sits on the host's own card. */
+  background: transparent;
+  color: var(--w-text);
+  font: var(--w-font-size) / 1.45 var(--w-font);
+}
+.w-muted { color: var(--w-text-muted); }
+.w-error { color: var(--w-danger); }
+button {
+  font: inherit;
+  color: var(--w-text);
+  background: var(--w-bg-alt);
+  border: 1px solid var(--w-border);
+  border-radius: var(--w-radius);
+  padding: 6px 12px;
+  cursor: pointer;
+}
+button:disabled { opacity: 0.5; cursor: default; }
