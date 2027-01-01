@@ -7,11 +7,9 @@
  *   cf dev reads, so `npm run dev` reaches your dev branch as stockroom_app,
  *   the same role production uses through Hyperdrive.
  *
- * npm run db:set-app-password:step-21  -> the production branch (.env.step-21).
  *   Writes APP_DATABASE_URL to .env.step-21, for `npm run hyperdrive:create`
  *   or `npm run hyperdrive:update`.
  *
- * npm run db:set-app-password:staging  -> the step-21-staging branch
  *   (.env.step-21-staging), the same way, for the :staging commands.
  *
  * Run it after the branch's migrations (the role is made by migration 0001),
